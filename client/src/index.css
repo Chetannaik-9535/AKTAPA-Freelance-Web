@@ -1,0 +1,390 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-maroon: #6B0D14;
+  --color-maroon-dark: #500A0F;
+  --color-gold: #D4AF37;
+  --color-gold-light: #F7E7A9;
+  --gradient-saffron: linear-gradient(135deg, #c45500 0%, #8b111b 50%, #5a060d 100%);
+  --gradient-gold: linear-gradient(90deg, #d4af37 0%, #fae69e 50%, #d4af37 100%);
+  --shadow-temple: 0 10px 25px -5px rgba(0, 0, 0, 0.4), 0 0 15px rgba(212, 175, 55, 0.3);
+  --shadow-soft: 0 2px 10px rgba(0, 0, 0, 0.15);
+}
+
+body {
+  font-family: 'Mukta', 'Noto Sans Kannada', ui-sans-serif, system-ui, sans-serif;
+  overflow-x: hidden;
+  background-color: #fcfbf7;
+}
+
+h1,
+h2,
+h3 {
+  font-family: 'Marcellus', 'Noto Serif Kannada', Georgia, serif;
+}
+
+/* Interactive Artisanal Hindu Spiritual Mandala Stage */
+.spiritual-stage,
+.spiritual-bg,
+.mandala-bg {
+  --mx: 50%;
+  --my: 42%;
+  --px: 0;
+  --py: 0;
+  position: relative;
+  background-color: #6b1512;
+}
+
+.spiritual-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  isolation: isolate;
+}
+
+/* Stationary 4-Corner Uploaded Mandala Backdrop */
+.spiritual-artisan-canvas {
+  position: fixed;
+  inset: -1%;
+  background-position: center center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  transform: scale(1.01);
+}
+
+.spiritual-artisan-canvas.spiritual-artisan-dark {
+  position: absolute;
+  inset: -2%;
+  opacity: 0.24;
+  filter: saturate(0.95) contrast(1.08);
+}
+
+/* Subtle Warm Vignette Keeping Corners Rich and Center Clean */
+.spiritual-sunlit-veil {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(122, 24, 18, 0.04) 0%, rgba(92, 12, 12, 0.16) 72%, rgba(62, 6, 8, 0.34) 100%);
+}
+
+.spiritual-sunlit-veil.spiritual-sunlit-dark {
+  background:
+    radial-gradient(circle at 50% 48%, rgba(62, 10, 14, 0.42) 0%, rgba(28, 4, 6, 0.84) 100%);
+}
+
+/* Tactile Cotton-Paper Noise / Grain Overlay (0.04 opacity) */
+.spiritual-paper-grain {
+  position: fixed;
+  inset: 0;
+  opacity: 0.04;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.spiritual-stage-dark .spiritual-paper-grain {
+  position: absolute;
+  opacity: 0.04;
+}
+
+.spiritual-hover-aura {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(520px circle at var(--mx) var(--my),
+      rgba(255, 232, 155, 0.26) 0%,
+      rgba(217, 147, 38, 0.12) 40%,
+      rgba(201, 74, 12, 0.04) 68%,
+      transparent 85%);
+  opacity: 0.45;
+  transition: opacity 0.45s ease;
+  will-change: opacity;
+}
+
+.spiritual-stage:hover .spiritual-hover-aura {
+  opacity: 0.85;
+}
+
+/* Central Always-Rotating Middle Mandala Stage (Exact Same Size: min(88vw, 760px)) */
+.spiritual-halo-stage {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: min(88vw, 760px);
+  height: min(88vw, 760px);
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 0.94;
+  transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.6s ease;
+  pointer-events: none;
+}
+
+.spiritual-stage:hover .spiritual-halo-stage {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1.02);
+}
+
+.spiritual-stage-dark .spiritual-halo-stage {
+  position: absolute;
+  top: 50%;
+  width: min(92vw, 640px);
+  height: min(92vw, 640px);
+  opacity: 0.46;
+}
+
+.spiritual-stage-dark:hover .spiritual-halo-stage {
+  opacity: 0.62;
+}
+
+.spiritual-mandala-parallax {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform: translate3d(calc(var(--px) * 6px), calc(var(--py) * 6px), 0);
+  transition: transform 0.45s ease-out;
+  will-change: transform;
+}
+
+.spiritual-ring-chakra,
+.spiritual-ring-padma,
+.spiritual-ring-core {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
+/* Always-On Smooth Circular Mandala Rotation (Middle Mandala Only) */
+.spiritual-ring-chakra {
+  animation: mandalaRotateCW 64s linear infinite;
+}
+
+.spiritual-ring-padma {
+  animation: mandalaRotateCCW 48s linear infinite;
+}
+
+.spiritual-ring-core {
+  animation: diyaWarmthBreathe 14s ease-in-out infinite;
+}
+
+/* Middle Mandala Centered Inside the Registration Form */
+.form-middle-mandala {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(88vw, 720px);
+  height: min(88vw, 720px);
+  transform: translate(-50%, -50%);
+  opacity: 0.13;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Gold Rule divider */
+.gold-rule {
+  background: var(--gradient-gold);
+  border-radius: 999px;
+  height: 3px;
+}
+
+/* Warm Sandalwood-Ivory Glass Panel */
+.panel {
+  background-color: rgba(255, 253, 248, 0.92);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(184, 134, 11, 0.38);
+  border-radius: 1rem;
+  box-shadow: 0 8px 28px -4px rgba(92, 24, 16, 0.14);
+}
+
+/* 3D Flip Card Container */
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+.transform-style-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+/* ID Card Portrait Dimensions: 356px × 480px (compact ornate vertical card) */
+.id-card-cr80,
+.id-card-cr80-portrait {
+  width: 356px;
+  height: 480px;
+  aspect-ratio: 356 / 480;
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 20px 42px -12px rgba(82, 8, 14, 0.42), 0 0 0 1px rgba(212, 175, 55, 0.45);
+}
+
+/* Keep inactive card rendered offscreen so html2canvas captures front & back from any tab */
+.id-card-offscreen {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* Keep Kannada & Latin text cleanly spaced without breaking Indic ligatures */
+.bilingual-mixed-text {
+  letter-spacing: 0;
+  word-spacing: normal;
+}
+
+/* Gold Metallic Foil Gradient */
+.gold-metallic-gradient {
+  background: linear-gradient(135deg, #ECC868 0%, #D4AF37 40%, #B8860B 70%, #F5DE88 100%);
+}
+
+.gold-border-gradient {
+  border-image: linear-gradient(135deg, #f7e7a9, #d4af37, #946507, #f7e7a9) 1;
+}
+
+.maroon-royal-gradient {
+  background: linear-gradient(145deg, #6B0D14 0%, #800A10 50%, #52080E 100%);
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+@media print {
+  body {
+    background: white !important;
+  }
+
+  .no-print,
+  .id-card-offscreen {
+    display: none !important;
+  }
+
+  .id-card-print-container {
+    display: block !important;
+    margin: 0 auto 12px auto;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .id-card-scale-box {
+    width: 356px !important;
+    height: 480px !important;
+  }
+
+  .id-card-scale-inner {
+    transform: none !important;
+  }
+}
+
+/* Continuous Slow Motion Infinite Carousel */
+@keyframes continuousSlowScroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-continuous-slow {
+  display: flex;
+  width: max-content;
+  animation: continuousSlowScroll 70s linear infinite;
+  will-change: transform;
+}
+
+/* Shake Animation for Invalid Credentials */
+@keyframes shake {
+
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  20%,
+  60% {
+    transform: translateX(-8px);
+  }
+
+  40%,
+  80% {
+    transform: translateX(8px);
+  }
+}
+
+.animate-shake {
+  animation: shake 0.5s cubic-bezier(.36, .07, .19, .97) both;
+}
+
+/* Sacred Hindu Mandala Ambient Animations */
+@keyframes mandalaRotateCW {
+  0% {
+    transform: rotate(0deg);
+  }
+
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes mandalaRotateCCW {
+  0% {
+    transform: rotate(360deg);
+  }
+
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes diyaWarmthBreathe {
+
+  0%,
+  100% {
+    opacity: 0.84;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .spiritual-ring-chakra,
+  .spiritual-ring-padma,
+  .spiritual-ring-core {
+    animation: none !important;
+  }
+}

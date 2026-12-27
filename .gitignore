@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+client/node_modules/
+server/node_modules/
+
+# Build outputs
+dist/
+client/dist/
+server/dist/
+
+# Environment variables (secrets stay local; keep *.env.example tracked)
+.env
+.env.*
+client/.env
+client/.env.*
+server/.env
+server/.env.*
+!.env.example
+!client/.env.example
+!server/.env.example
+
+# Runtime member PII, checkout sessions & user-uploaded photos/receipts
+server/data/*.json
+server/uploads/photos/*
+!server/uploads/photos/.gitkeep
+server/uploads/payments/*
+!server/uploads/payments/.gitkeep
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
