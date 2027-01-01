@@ -1,11 +1,6 @@
 import fs from 'fs';
-import Member from '../models/Member.js';
-import { generateMembershipId } from '../utils/idGenerator.js';
-import { isUsingLocalStore, localStore } from '../config/db.js';
+import { memberStore } from '../config/memberStore.js';
 import { sanitizePublicMember } from './paymentController.js';
-
-const DUPLICATE_AADHAR_MSG =
-  'ಈ ಆಧಾರ್ ಸಂಖ್ಯೆ ಈಗಾಗಲೇ ನೋಂದಾಯಿಸಲ್ಪಟ್ಟಿದೆ, ದಯವಿಟ್ಟು ಬೇರೆ ಆಧಾರ್ ಸಂಖ್ಯೆಯನ್ನು ನಮೂದಿಸಿ / This Aadhar number already exists, please change Aadhar number.';
 
 const cleanupUploadedFile = (file) => {
   if (!file?.path) return;
@@ -43,20 +38,8 @@ export const verifyMember = async (req, res) => {
       });
     }
 
-    let member = null;
     const cleanId = decodeURIComponent(membershipId).trim();
-
-    if (isUsingLocalStore) {
-      member = await localStore.findOne({ membershipId: cleanId });
-    } else {
-      try {
-        member = await Member.findOne({
-          membershipId: { $regex: new RegExp(`^${cleanId}$`, 'i') }
-        });
-      } catch (err) {
-        member = await localStore.findOne({ membershipId: cleanId });
-      }
-    }
+    const member = await memberStore.findByMembershipId(cleanId);
 
     if (!member) {
       return res.status(404).json({
@@ -124,19 +107,7 @@ export const getMemberById = async (req, res) => {
   try {
     const { membershipId } = req.params;
     const cleanId = decodeURIComponent(membershipId).trim();
-
-    let member = null;
-    if (isUsingLocalStore) {
-      member = await localStore.findOne({ membershipId: cleanId });
-    } else {
-      try {
-        member = await Member.findOne({
-          membershipId: { $regex: new RegExp(`^${cleanId}$`, 'i') }
-        });
-      } catch (err) {
-        member = await localStore.findOne({ membershipId: cleanId });
-      }
-    }
+    const member = await memberStore.findByMembershipId(cleanId);
 
     if (!member) {
       return res.status(404).json({

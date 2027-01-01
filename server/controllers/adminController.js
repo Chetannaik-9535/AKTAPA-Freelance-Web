@@ -1,8 +1,6 @@
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
-import Member from '../models/Member.js';
-import { isUsingLocalStore, localStore } from '../config/db.js';
-import { resolveNextMembershipId } from '../utils/idGenerator.js';
+import { memberStore } from '../config/memberStore.js';
 import {
   MEMBERSHIP_FEE_INR,
   ASSOCIATION_UPI,
@@ -112,89 +110,23 @@ export const getMembers = async (req, res) => {
       limit = 50
     } = req.query;
 
-    const fetchAll = String(limit).toLowerCase() === 'all';
-    const numericLimit = fetchAll ? 0 : Math.max(1, Number(limit) || 50);
-
-    let members = [];
-    let total = 0;
-
-    if (isUsingLocalStore) {
-      const allFiltered = await localStore.find({
+    const { total, page: safePage, limit: safeLimit, totalPages, members } =
+      await memberStore.listMembers({
         search,
         district,
         profession,
         bloodGroup,
-        status
+        status,
+        page,
+        limit
       });
-      const list = allFiltered.toArray();
-      total = list.length;
-      if (fetchAll) {
-        members = list;
-      } else {
-        const skip = (Number(page) - 1) * numericLimit;
-        members = list.slice(skip, skip + numericLimit);
-      }
-    } else {
-      try {
-        const query = {};
-
-        if (search) {
-          query.$or = [
-            { fullName: { $regex: search, $options: 'i' } },
-            { phone: { $regex: search, $options: 'i' } },
-            { membershipId: { $regex: search, $options: 'i' } },
-            { taluk: { $regex: search, $options: 'i' } }
-          ];
-        }
-
-        if (district && district !== 'all') {
-          query.district = district;
-        }
-
-        if (profession && profession !== 'all') {
-          query.profession = profession;
-        }
-
-        if (bloodGroup && bloodGroup !== 'all') {
-          query.bloodGroup = bloodGroup;
-        }
-
-        if (status && status !== 'all') {
-          query.status = status;
-        }
-
-        total = await Member.countDocuments(query);
-        const mongoQuery = Member.find(query).sort({ createdAt: -1 }).lean();
-        if (!fetchAll) {
-          mongoQuery.skip((Number(page) - 1) * numericLimit).limit(numericLimit);
-        }
-        members = await mongoQuery;
-      } catch (err) {
-        // Fallback to local store
-        const allFiltered = await localStore.find({
-          search,
-          district,
-          profession,
-          bloodGroup,
-          status
-        });
-        const list = allFiltered.toArray();
-        total = list.length;
-        if (fetchAll) {
-          members = list;
-        } else {
-          const skip = (Number(page) - 1) * numericLimit;
-          members = list.slice(skip, skip + numericLimit);
-        }
-      }
-    }
 
     return res.status(200).json({
       success: true,
       total,
-      page: fetchAll ? 1 : Number(page),
-      limit: fetchAll ? total : numericLimit,
-      totalPages: fetchAll ? 1 : Math.ceil(total / numericLimit),
+      page: safePage,
+      limit: safeLimit,
+      totalPages,
       members
     });
   } catch (error) {
@@ -238,20 +170,7 @@ export const updateMemberStatus = async (req, res) => {
             ? { status, paymentStatus: 'pending_verification' }
             : { status };
 
-    let updatedMember = null;
-
-    if (isUsingLocalStore) {
-      updatedMember = await localStore.findByIdAndUpdate(id, paymentUpdate);
-    } else {
-      try {
-        updatedMember = await Member.findByIdAndUpdate(id, paymentUpdate, { new: true });
-        if (!updatedMember) {
-          updatedMember = await Member.findOneAndUpdate({ membershipId: id }, paymentUpdate, { new: true });
-        }
-      } catch (err) {
-        updatedMember = await localStore.findByIdAndUpdate(id, paymentUpdate);
-      }
-    }
+    const updatedMember = await memberStore.updateMemberStatus(id, paymentUpdate);
 
     if (!updatedMember) {
       return res.status(404).json({
@@ -283,29 +202,13 @@ export const exportMembersCsv = async (req, res) => {
   try {
     const { district = 'all', profession = 'all', status = 'all', search = '' } = req.query;
 
-    let list = [];
-    if (isUsingLocalStore) {
-      const q = await localStore.find({ district, profession, status, search });
-      list = q.toArray();
-    } else {
-      try {
-        const query = {};
-        if (district !== 'all') query.district = district;
-        if (profession !== 'all') query.profession = profession;
-        if (status !== 'all') query.status = status;
-        if (search) {
-          query.$or = [
-            { fullName: { $regex: search, $options: 'i' } },
-            { phone: { $regex: search, $options: 'i' } },
-            { membershipId: { $regex: search, $options: 'i' } }
-          ];
-        }
-        list = await Member.find(query).sort({ createdAt: -1 });
-      } catch (err) {
-        const q = await localStore.find({ district, profession, status, search });
-        list = q.toArray();
-      }
-    }
+    const { members: list } = await memberStore.listMembers({
+      district,
+      profession,
+      status,
+      search,
+      limit: 'all'
+    });
 
     // Prepare CSV with Bilingual Headers including Registration Category & Payment Fee Audit
     const headers = [
@@ -410,74 +313,10 @@ export const exportMembersCsv = async (req, res) => {
  */
 export const getStats = async (req, res) => {
   try {
-    if (!isUsingLocalStore) {
-      try {
-        const [agg] = await Member.aggregate([
-          {
-            $facet: {
-              total: [{ $count: 'count' }],
-              byStatus: [{ $group: { _id: '$status', count: { $sum: 1 } } }],
-              byProfession: [{ $group: { _id: '$profession', count: { $sum: 1 } } }],
-              byDistrict: [{ $group: { _id: { $ifNull: ['$district', 'Other'] }, count: { $sum: 1 } } }]
-            }
-          }
-        ]);
-
-        const statusMap = Object.fromEntries((agg?.byStatus || []).map((x) => [x._id, x.count]));
-        const profMap = Object.fromEntries((agg?.byProfession || []).map((x) => [x._id, x.count]));
-        const districtCounts = Object.fromEntries((agg?.byDistrict || []).map((x) => [x._id || 'Other', x.count]));
-
-        return res.status(200).json({
-          success: true,
-          stats: {
-            total: agg?.total?.[0]?.count || 0,
-            active: statusMap.active || 0,
-            pending: statusMap.pending || 0,
-            suspended: statusMap.suspended || 0,
-            professions: {
-              purohit: profMap.Purohit || 0,
-              cook: profMap.Cook || 0,
-              both: profMap.Both || 0
-            },
-            districtCounts
-          }
-        });
-      } catch (aggErr) {
-        console.warn('Mongo stats aggregation failed, falling back:', aggErr.message);
-      }
-    }
-
-    const allMembers = localStore.getAll();
-    const total = allMembers.length;
-    const active = allMembers.filter(m => m.status === 'active').length;
-    const pending = allMembers.filter(m => m.status === 'pending').length;
-    const suspended = allMembers.filter(m => m.status === 'suspended').length;
-
-    const purohitCount = allMembers.filter(m => m.profession === 'Purohit').length;
-    const cookCount = allMembers.filter(m => m.profession === 'Cook').length;
-    const bothCount = allMembers.filter(m => m.profession === 'Both').length;
-
-    // District breakdown
-    const districtCounts = {};
-    allMembers.forEach(m => {
-      const d = m.district || 'Other';
-      districtCounts[d] = (districtCounts[d] || 0) + 1;
-    });
-
+    const stats = await memberStore.getStats();
     return res.status(200).json({
       success: true,
-      stats: {
-        total,
-        active,
-        pending,
-        suspended,
-        professions: {
-          purohit: purohitCount,
-          cook: cookCount,
-          both: bothCount
-        },
-        districtCounts
-      }
+      stats
     });
   } catch (error) {
     return res.status(500).json({
@@ -495,17 +334,7 @@ export const getStats = async (req, res) => {
 export const deleteMember = async (req, res) => {
   try {
     const { id } = req.params;
-    let deleted = null;
-
-    if (isUsingLocalStore) {
-      deleted = await localStore.findByIdAndDelete(id);
-    } else {
-      try {
-        deleted = await Member.findByIdAndDelete(id);
-      } catch (err) {
-        deleted = await localStore.findByIdAndDelete(id);
-      }
-    }
+    const deleted = await memberStore.deleteMember(id);
 
     if (!deleted) {
       return res.status(404).json({
@@ -610,17 +439,7 @@ export const createVipMember = async (req, res) => {
       });
     }
 
-    let duplicateUtr = null;
-    if (isUsingLocalStore) {
-      duplicateUtr = await localStore.findByUtr(utrCheck.clean);
-    } else {
-      try {
-        duplicateUtr = await Member.findOne({ utrNumber: utrCheck.clean }).lean();
-      } catch {
-        duplicateUtr = await localStore.findByUtr(utrCheck.clean);
-      }
-      if (!duplicateUtr) duplicateUtr = await localStore.findByUtr(utrCheck.clean);
-    }
+    const duplicateUtr = await memberStore.findByUtr(utrCheck.clean);
     if (duplicateUtr) {
       return res.status(409).json({
         success: false,
@@ -641,10 +460,7 @@ export const createVipMember = async (req, res) => {
       });
     }
     if (cleanAadhar.length === 12) {
-      const existingAadhar = isUsingLocalStore
-        ? await localStore.findByAadhar(cleanAadhar)
-        : (await Member.findOne({ aadharNumber: cleanAadhar }).lean().catch(() => null)) ||
-          (await localStore.findByAadhar(cleanAadhar));
+      const existingAadhar = await memberStore.findByAadhar(cleanAadhar);
       if (existingAadhar) {
         return res.status(409).json({
           success: false,
@@ -655,11 +471,8 @@ export const createVipMember = async (req, res) => {
       }
     }
 
-    const membershipId = await resolveNextMembershipId({
+    const membershipId = await memberStore.resolveNextMembershipId({
       district,
-      isUsingLocalStore,
-      localStore,
-      Member,
       orgPrefix: 'AKTAPA'
     });
 
@@ -723,16 +536,10 @@ export const createVipMember = async (req, res) => {
       updatedAt: new Date().toISOString()
     };
 
-    let saved = null;
-    if (isUsingLocalStore) {
-      saved = await localStore.create(memberDoc);
-    } else {
-      try {
-        saved = await Member.create(memberDoc);
-      } catch (err) {
-        saved = await localStore.create(memberDoc);
-      }
-    }
+    const saved = await memberStore.createMember(memberDoc, {
+      duplicateAadhar: 'ಈ ಆಧಾರ್ ಸಂಖ್ಯೆ ಈಗಾಗಲೇ ನೋಂದಾಯಿಸಲ್ಪಟ್ಟಿದೆ / This Aadhar number already exists.',
+      duplicatePayment: 'ಈ UPI UTR / ವಹಿವಾಟು ಸಂಖ್ಯೆಯನ್ನು ಈಗಾಗಲೇ ಬಳಸಲಾಗಿದೆ / This UPI UTR number has already been used.'
+    });
 
     return res.status(201).json({
       success: true,
@@ -740,9 +547,11 @@ export const createVipMember = async (req, res) => {
       member: saved
     });
   } catch (error) {
-    return res.status(500).json({
+    return res.status(error?.status || 500).json({
       success: false,
-      message: 'ವಿಶೇಷ ಸದಸ್ಯರನ್ನು ಸೇರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ / Failed to create VIP member',
+      code: error?.code,
+      field: error?.field,
+      message: error?.message || 'ವಿಶೇಷ ಸದಸ್ಯರನ್ನು ಸೇರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ / Failed to create VIP member',
       error: error.message
     });
   }

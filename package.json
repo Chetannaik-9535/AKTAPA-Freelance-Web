@@ -5,11 +5,13 @@
   "type": "module",
   "description": "Full-Stack Bilingual (Kannada & English) Membership Registration & Digital ID Card Application for Akhila Karnataka Trimathastha Archakara and Purohitha Kshemabhivruddhi Samiti (Regd) (AKTAPA.)",
   "scripts": {
-    "install-all": "npm install && npm install --prefix server && npm install --prefix client",
+    "install-all": "node scripts/hostinger-build.mjs --install-only",
+    "postinstall": "node scripts/hostinger-build.mjs",
+    "start": "node server.js",
     "dev": "node run-dev.js",
     "dev:server": "npm run dev --prefix server",
     "dev:client": "npm run dev --prefix client",
-    "build": "npm run build --prefix client"
+    "build": "node scripts/hostinger-build.mjs"
   },
   "devDependencies": {}
 }

@@ -1,9 +1,7 @@
 import crypto from 'crypto';
 import fs from 'fs';
-import Member from '../models/Member.js';
-import { isUsingLocalStore, localStore } from '../config/db.js';
+import { memberStore } from '../config/memberStore.js';
 import { checkoutStore } from '../config/checkoutStore.js';
-import { resolveNextMembershipId } from '../utils/idGenerator.js';
 import {
   MEMBERSHIP_FEE_INR,
   MEMBERSHIP_FEE_PAISE,
@@ -34,62 +32,12 @@ const cleanupFile = (file) => {
   } catch {}
 };
 
-const findExistingMemberByAadhar = async (cleanAadhar) => {
-  let found = null;
-  if (isUsingLocalStore) {
-    found = await localStore.findByAadhar(cleanAadhar);
-  } else {
-    try {
-      found = await Member.findOne({ aadharNumber: cleanAadhar }).lean();
-    } catch {
-      found = await localStore.findByAadhar(cleanAadhar);
-    }
-    if (!found) {
-      found = await localStore.findByAadhar(cleanAadhar);
-    }
-  }
-  return found;
-};
+const findExistingMemberByAadhar = (cleanAadhar) => memberStore.findByAadhar(cleanAadhar);
 
-const findExistingMemberByPaymentOrUtr = async (paymentId, utrValue) => {
-  const cleanPayId = String(paymentId || '').trim();
-  const cleanUtr = String(utrValue || '').trim().toUpperCase();
+const findExistingMemberByPaymentOrUtr = (paymentId, utrValue) =>
+  memberStore.findByPaymentOrUtr(paymentId, utrValue);
 
-  if (isUsingLocalStore) {
-    return (
-      (cleanPayId && (await localStore.findByRazorpayPaymentId(cleanPayId))) ||
-      (cleanUtr && (await localStore.findByUtr(cleanUtr))) ||
-      null
-    );
-  }
-
-  try {
-    const queryOr = [];
-    if (cleanPayId) queryOr.push({ razorpayPaymentId: cleanPayId });
-    if (cleanUtr) queryOr.push({ utrNumber: cleanUtr });
-    if (queryOr.length > 0) {
-      const found = await Member.findOne({ $or: queryOr }).lean();
-      if (found) return found;
-    }
-  } catch {}
-
-  return (
-    (cleanPayId && (await localStore.findByRazorpayPaymentId(cleanPayId))) ||
-    (cleanUtr && (await localStore.findByUtr(cleanUtr))) ||
-    null
-  );
-};
-
-const findMemberByMembershipId = async (membershipId) => {
-  if (!membershipId) return null;
-  if (!isUsingLocalStore) {
-    try {
-      const doc = await Member.findOne({ membershipId }).lean();
-      if (doc) return doc;
-    } catch {}
-  }
-  return await localStore.findOne({ membershipId });
-};
+const findMemberByMembershipId = (membershipId) => memberStore.findByMembershipId(membershipId);
 
 const rejectIfAmountTampered = (body) => {
   const candidates = [body.amount, body.feeAmount, body.fee, body.price].filter(
@@ -130,7 +78,7 @@ const finalizeVerifiedRazorpayMember = async ({ session, payment }) => {
   }
 
   const run = (async () => {
-    const latestSession = checkoutStore.get(session.orderId) || session;
+    const latestSession = (await checkoutStore.getAsync(session.orderId)) || session;
     if (latestSession.used && latestSession.membershipId) {
       const existingMember = await findMemberByMembershipId(latestSession.membershipId);
       if (existingMember) {
@@ -164,7 +112,7 @@ const finalizeVerifiedRazorpayMember = async ({ session, payment }) => {
     const duplicatePayment = await findExistingMemberByPaymentOrUtr(payment.id, cleanUtr);
     if (duplicatePayment) {
       if (duplicatePayment.paymentOrderId === latestSession.razorpayOrderId) {
-        checkoutStore.markCompleted(latestSession.orderId, {
+        await checkoutStore.markCompleted(latestSession.orderId, {
           membershipId: duplicatePayment.membershipId,
           razorpayPaymentId: payment.id,
           utrNumber: cleanUtr
@@ -186,11 +134,8 @@ const finalizeVerifiedRazorpayMember = async ({ session, payment }) => {
       throw err;
     }
 
-    const membershipId = await resolveNextMembershipId({
+    const membershipId = await memberStore.resolveNextMembershipId({
       district: latestSession.memberDraft.district,
-      isUsingLocalStore,
-      localStore,
-      Member,
       orgPrefix: 'AKTAPA'
     });
     const memberData = {
@@ -212,39 +157,12 @@ const finalizeVerifiedRazorpayMember = async ({ session, payment }) => {
       issuedDate: new Date()
     };
 
-    let savedMember;
-    if (isUsingLocalStore) {
-      savedMember = await localStore.create(memberData);
-    } else {
-      try {
-        const newMember = new Member(memberData);
-        savedMember = await newMember.save();
-      } catch (dbErr) {
-        if (dbErr?.code === 11000 && (dbErr?.keyPattern?.aadharNumber || dbErr?.message?.includes('aadharNumber'))) {
-          const err = new Error(DUPLICATE_AADHAR_MSG);
-          err.status = 409;
-          err.code = 'DUPLICATE_AADHAR';
-          err.field = 'aadhar';
-          throw err;
-        }
-        if (
-          dbErr?.code === 11000 &&
-          (dbErr?.keyPattern?.utrNumber ||
-            dbErr?.keyPattern?.razorpayPaymentId ||
-            dbErr?.message?.includes('utrNumber') ||
-            dbErr?.message?.includes('razorpayPaymentId'))
-        ) {
-          const err = new Error(DUPLICATE_PAYMENT_MSG);
-          err.status = 409;
-          err.code = 'DUPLICATE_PAYMENT';
-          throw err;
-        }
-        console.warn('Fallback to local store upon verified member save error:', dbErr.message);
-        savedMember = await localStore.create(memberData);
-      }
-    }
+    const savedMember = await memberStore.createMember(memberData, {
+      duplicateAadhar: DUPLICATE_AADHAR_MSG,
+      duplicatePayment: DUPLICATE_PAYMENT_MSG
+    });
 
-    checkoutStore.markCompleted(latestSession.orderId, {
+    await checkoutStore.markCompleted(latestSession.orderId, {
       membershipId: savedMember.membershipId,
       razorpayPaymentId: payment.id,
       utrNumber: cleanUtr,
@@ -531,7 +449,7 @@ export const initiateCheckout = async (req, res) => {
       });
     }
 
-    checkoutStore.create({
+    await checkoutStore.create({
       orderId,
       razorpayOrderId: rzpOrder.id,
       signature,
@@ -590,7 +508,7 @@ export const initiateCheckout = async (req, res) => {
 export const getCheckoutSession = async (req, res) => {
   const { orderId } = req.params;
   const sig = req.query.sig || '';
-  const session = checkoutStore.get(orderId);
+  const session = await checkoutStore.getAsync(orderId);
 
   if (!session) {
     return res.status(404).json({
@@ -678,7 +596,7 @@ export const verifyRazorpayPayment = async (req, res) => {
       razorpay_signature
     } = req.body;
 
-    const session = checkoutStore.get(orderId);
+    const session = await checkoutStore.getAsync(orderId);
     if (!session) {
       return res.status(404).json({
         success: false,
@@ -777,7 +695,7 @@ export const verifyRazorpayPayment = async (req, res) => {
     // Strict Gate: ONLY captured payments unlock/create Digital ID Card
     if (payment.status !== 'captured') {
       const failureMsg = mapRazorpayFailureMessage(payment.error_reason, payment.error_description);
-      checkoutStore.updateSession(session.orderId, {
+      await checkoutStore.updateSession(session.orderId, {
         lastFailure: {
           code: payment.error_code || 'PAYMENT_NOT_CAPTURED',
           reason: payment.error_reason || payment.status,
@@ -821,9 +739,9 @@ export const verifyRazorpayPayment = async (req, res) => {
  * Record payment failure (Insufficient Funds / Declined / Pending / Cancelled) without creating ID card
  * POST /api/payments/failure
  */
-export const recordPaymentFailure = (req, res) => {
+export const recordPaymentFailure = async (req, res) => {
   const { orderId, signature, error: rzpError } = req.body || {};
-  const session = checkoutStore.get(orderId);
+  const session = await checkoutStore.getAsync(orderId);
 
   const friendlyMsg = mapRazorpayFailureMessage(rzpError?.reason, rzpError?.description);
 
@@ -838,7 +756,7 @@ export const recordPaymentFailure = (req, res) => {
       signature
     })
   ) {
-    checkoutStore.updateSession(session.orderId, {
+    await checkoutStore.updateSession(session.orderId, {
       lastFailure: {
         code: rzpError?.code || 'PAYMENT_FAILED',
         reason: rzpError?.reason || 'failed',
@@ -877,7 +795,7 @@ export const handleRazorpayWebhook = async (req, res) => {
       return res.status(200).json({ received: true });
     }
 
-    const session = checkoutStore.getByRazorpayOrderId(paymentEntity.order_id);
+    const session = await checkoutStore.getByRazorpayOrderIdAsync(paymentEntity.order_id);
     if (!session) {
       return res.status(200).json({ received: true });
     }
@@ -895,7 +813,7 @@ export const handleRazorpayWebhook = async (req, res) => {
         paymentEntity.error_reason,
         paymentEntity.error_description
       );
-      checkoutStore.updateSession(session.orderId, {
+      await checkoutStore.updateSession(session.orderId, {
         lastFailure: {
           code: paymentEntity.error_code || 'PAYMENT_FAILED',
           reason: paymentEntity.error_reason || 'failed',
