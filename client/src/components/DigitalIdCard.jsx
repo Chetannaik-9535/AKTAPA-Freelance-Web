@@ -24,11 +24,11 @@ const PendingVerificationVeil = ({ amount }) => (
   <div className="absolute inset-0 z-30 rounded-[16px] bg-black/45 backdrop-blur-[1.5px] flex items-center justify-center p-4 pointer-events-none no-print">
     <div className="bg-amber-950/95 border-2 border-gold-400 rounded-xl px-4 py-3 text-center text-white shadow-xl -rotate-6">
       <Lock className="w-6 h-6 text-gold-400 mx-auto mb-1" />
-      <p className="text-xs font-extrabold uppercase tracking-wider text-amber-200">
-        Pending Payment Verification
+      <p className="font-kannada bilingual-mixed-text text-xs font-extrabold text-amber-200">
+        ಪಾವತಿ ಪರಿಶೀಲನೆ ಬಾಕಿ ಇದೆ / Pending Verification
       </p>
-      <p className="text-[10px] text-amber-100 mt-0.5">
-        ₹{amount ?? 200} Approval Required to Print
+      <p className="font-kannada bilingual-mixed-text text-[10px] text-amber-100 mt-0.5">
+        ₹{amount ?? 200} ಅನುಮೋದನೆ ಅಗತ್ಯವಿದೆ / Approval Required to Print
       </p>
     </div>
   </div>
@@ -105,7 +105,7 @@ const RibbonFlourish = ({ mirror = false }) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
     viewBox="0 0 28 24"
-    className="w-[22px] h-[18px] shrink-0 pointer-events-none"
+    className="w-[16px] h-[14px] shrink-0 pointer-events-none"
     fill="none"
     aria-hidden="true"
   >
@@ -129,14 +129,14 @@ const RibbonFlourish = ({ mirror = false }) => (
 );
 
 // Pointed SVG Ribbon Banner matching Registration Form Maroon & Gold Palette
-const PointedRibbon = ({ title, textSizeClass = 'text-[10.5px]' }) => {
+const PointedRibbon = ({ title, textSizeClass = 'text-[8.2px]' }) => {
   const uid = useId().replace(/:/g, '');
   const gradId = `ribbonMaroonGrad-${uid}`;
 
   return (
     <div className="relative flex items-center justify-center gap-0.5 w-full">
       <RibbonFlourish />
-      <div className="relative flex-1 max-w-[254px] h-[25px] flex items-center justify-center px-3">
+      <div className="relative flex-1 max-w-[266px] h-[26px] flex items-center justify-center px-3">
         <svg
           xmlns="http://www.w3.org/2000/svg"
           viewBox="0 0 280 28"
@@ -165,12 +165,12 @@ const PointedRibbon = ({ title, textSizeClass = 'text-[10.5px]' }) => {
             strokeWidth="0.7"
           />
         </svg>
-        <div className="relative z-10 flex items-center justify-center gap-1.5 h-full pb-[2px]">
-          <span className="text-[#E2CA52] text-[8.5px] leading-[1.2]">◆</span>
-          <span className={`font-bold tracking-[0.05em] uppercase text-[#FFFDF5] leading-[1.2] whitespace-nowrap ${textSizeClass}`}>
+        <div className="relative z-10 flex items-center justify-center gap-1.5 h-full pb-[4px]">
+          <span className="text-[#E2CA52] text-[8px] leading-[1.3]">◆</span>
+          <span className={`font-kannada bilingual-mixed-text font-bold text-[#FFFDF5] leading-[1.3] whitespace-nowrap ${textSizeClass}`}>
             {title}
           </span>
-          <span className="text-[#E2CA52] text-[8.5px] leading-[1.2]">◆</span>
+          <span className="text-[#E2CA52] text-[8px] leading-[1.3]">◆</span>
         </div>
       </div>
       <RibbonFlourish mirror />
@@ -306,17 +306,17 @@ const DigitalIdCard = ({ initialMember = null }) => {
     activeMember.paymentStatus === 'pending_verification' ||
     activeMember.paymentStatus === 'rejected';
 
-  // Capture exact 356×480 card at 300+ DPI (scale: 4 -> 1424×1920px) regardless of active tab or mobile scaling
-  const captureCardCanvas = async (elementToCapture) => {
+  // Capture exact 356×480 card at 300+ DPI (scale: 3 -> 1068×1440px, ~502 DPI on 54mm card) regardless of active tab or mobile scaling
+  const captureCardCanvas = async (elementToCapture, { backgroundColor = null, scale = 3 } = {}) => {
     if (document.fonts && document.fonts.ready) {
       await document.fonts.ready;
     }
 
     return html2canvas(elementToCapture, {
-      scale: 4,
+      scale,
       useCORS: true,
       allowTaint: false,
-      backgroundColor: null,
+      backgroundColor,
       width: CARD_WIDTH,
       height: CARD_HEIGHT,
       scrollX: 0,
@@ -349,7 +349,7 @@ const DigitalIdCard = ({ initialMember = null }) => {
     });
   };
 
-  // Download High-Resolution PNG (Locked until ₹200 payment is verified)
+  // Download High-Resolution PNG via Blob URL (Locked until ₹200 payment is verified)
   const handleDownloadPNG = async (targetSide = cardSide) => {
     if (isPaymentLocked) {
       toast.error('₹200 ಪಾವತಿ ಪರಿಶೀಲನೆ ಬಾಕಿ ಇದೆ / ID Card download unlocks after Admin verifies your ₹200 payment.');
@@ -363,12 +363,22 @@ const DigitalIdCard = ({ initialMember = null }) => {
       const elementToCapture = resolvedSide === 'back' ? backCardRef.current : frontCardRef.current;
       if (!elementToCapture) return;
 
-      const canvas = await captureCardCanvas(elementToCapture);
-      const imgData = canvas.toDataURL('image/png');
+      const canvas = await captureCardCanvas(elementToCapture, { backgroundColor: null, scale: 3 });
+      const blob = await new Promise((resolve, reject) => {
+        canvas.toBlob(
+          (result) => (result ? resolve(result) : reject(new Error('PNG encoding failed'))),
+          'image/png'
+        );
+      });
+
+      const blobUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.download = `AKTAPA_ID_${activeMember.membershipId.replace(/\//g, '_')}_${resolvedSide.toUpperCase()}.png`;
-      link.href = imgData;
+      link.href = blobUrl;
+      document.body.appendChild(link);
       link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
 
       toast.success('PNG ಚಿತ್ರ ಯಶಸ್ವಿಯಾಗಿ ಡೌನ್‌ಲೋಡ್ ಆಗಿದೆ! / PNG Downloaded successfully!');
     } catch (err) {
@@ -379,7 +389,7 @@ const DigitalIdCard = ({ initialMember = null }) => {
     }
   };
 
-  // Download Print-Ready Portrait PDF matching exact card proportions (54mm width)
+  // Download Compact Print-Ready Portrait PDF matching exact card proportions (54mm width, 500+ DPI)
   const handleDownloadPDF = async () => {
     if (isPaymentLocked) {
       toast.error('₹200 ಪಾವತಿ ಪರಿಶೀಲನೆ ಬಾಕಿ ಇದೆ / PDF download unlocks after Admin verifies your ₹200 payment.');
@@ -391,26 +401,27 @@ const DigitalIdCard = ({ initialMember = null }) => {
 
       if (!frontCardRef.current || !backCardRef.current) return;
 
-      const frontCanvas = await captureCardCanvas(frontCardRef.current);
-      const frontImg = frontCanvas.toDataURL('image/png');
+      const frontCanvas = await captureCardCanvas(frontCardRef.current, { backgroundColor: '#FFFFFF', scale: 3 });
+      const frontImg = frontCanvas.toDataURL('image/jpeg', 0.94);
 
-      const backCanvas = await captureCardCanvas(backCardRef.current);
-      const backImg = backCanvas.toDataURL('image/png');
+      const backCanvas = await captureCardCanvas(backCardRef.current, { backgroundColor: '#FFFFFF', scale: 3 });
+      const backImg = backCanvas.toDataURL('image/jpeg', 0.94);
 
       const pdfWidth = 54;
       const pdfHeight = Number(((CARD_HEIGHT / CARD_WIDTH) * pdfWidth).toFixed(2));
       const pdf = new jsPDF({
         orientation: 'portrait',
         unit: 'mm',
-        format: [pdfWidth, pdfHeight]
+        format: [pdfWidth, pdfHeight],
+        compress: true
       });
 
       // Page 1: Front
-      pdf.addImage(frontImg, 'PNG', 0, 0, pdfWidth, pdfHeight);
+      pdf.addImage(frontImg, 'JPEG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
 
       // Page 2: Back
       pdf.addPage([pdfWidth, pdfHeight], 'portrait');
-      pdf.addImage(backImg, 'PNG', 0, 0, pdfWidth, pdfHeight);
+      pdf.addImage(backImg, 'JPEG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
 
       pdf.save(`AKTAPA_PVC_${activeMember.membershipId.replace(/\//g, '_')}.pdf`);
       toast.success('PVC ಪ್ರಿಂಟ್ PDF ಡೌನ್‌ಲೋಡ್ ಆಗಿದೆ! / Print-ready PDF downloaded!');
@@ -473,32 +484,32 @@ const DigitalIdCard = ({ initialMember = null }) => {
         </div>
 
         {/* Kannada Title */}
-        <h3 className="font-kannada font-bold text-[11.8px] text-[#52080E] leading-[1.28] px-[14px]">
+        <h3 className="font-kannada font-bold text-[11px] text-[#52080E] leading-[1.24] px-[8px]">
           {ORG_DETAILS.nameKn}
         </h3>
 
         {/* English Title */}
-        <p className="font-serif font-bold text-[8.4px] text-slate-900 tracking-[0.02em] leading-[1.24] uppercase mt-[2px] px-1">
+        <p className="font-serif font-bold text-[7.8px] text-slate-900 tracking-[0.01em] leading-[1.2] mt-[2px] px-1">
           {ORG_DETAILS.nameEn}
         </p>
 
-        {/* Registration No */}
-        <p className="font-mono font-bold text-[8.8px] text-[#800000] leading-[1.2] mt-[2px]">
-          {ORG_DETAILS.regNo}
+        {/* Registration No (Kannada & English) */}
+        <p className="font-kannada bilingual-mixed-text font-bold text-[7.8px] text-[#800000] leading-[1.2] mt-[2px]">
+          ನೋಂದಣಿ ಸಂಖ್ಯೆ / Reg. No: NGB-4-00747-2025-26
         </p>
 
-        {/* Pointed Maroon & Gold Banner Ribbon */}
+        {/* Pointed Maroon & Gold Banner Ribbon (Kannada & English) */}
         <div className="mt-[4px]">
-          <PointedRibbon title="MEMBER IDENTITY CARD" textSizeClass="text-[10.5px]" />
+          <PointedRibbon title="ಸದಸ್ಯತ್ವ ಗುರುತಿನ ಚೀಟಿ / Member Identity Card" textSizeClass="text-[7.6px]" />
         </div>
       </div>
 
       {/* 2. MIDDLE 2-COLUMN MEMBER SECTION */}
-      <div className="flex items-center gap-[10px] relative z-10 px-[11px] py-[4px] my-auto">
-        {/* Left (~35%): Double Beveled Metallic Gold Portrait Frame (3:4) */}
-        <div className="w-[35%] flex-shrink-0 flex justify-center">
+      <div className="flex items-center gap-[9px] relative z-10 px-[10px] py-[3px] my-auto">
+        {/* Left (~34%): Double Beveled Metallic Gold Portrait Frame (3:4) */}
+        <div className="w-[34%] flex-shrink-0 flex justify-center">
           <div
-            className="w-[100px] aspect-[3/4] rounded-[7px] p-[3px] shadow-md"
+            className="w-[96px] aspect-[3/4] rounded-[7px] p-[3px] shadow-md"
             style={{
               background: 'linear-gradient(135deg, #F5EAB4 0%, #D4AF37 32%, #946507 68%, #E2CA52 100%)'
             }}
@@ -520,8 +531,8 @@ const DigitalIdCard = ({ initialMember = null }) => {
                     aria-label="Member photo unavailable"
                   >
                     <User className="w-10 h-10 stroke-[1.5]" />
-                    <span className="text-[7.5px] font-bold uppercase tracking-wider mt-1 text-[#52080E]/75">
-                      Member Photo
+                    <span className="font-kannada bilingual-mixed-text text-[7px] font-bold mt-1 text-[#52080E]/80 text-center px-1">
+                      ಭಾವಚಿತ್ರ / Photo
                     </span>
                   </div>
                 )}
@@ -530,64 +541,64 @@ const DigitalIdCard = ({ initialMember = null }) => {
           </div>
         </div>
 
-        {/* Right (~65%): Larger Vertical Key-Value Stack */}
-        <div className="w-[65%] min-w-0 text-left space-y-[3.5px]">
+        {/* Right (~66%): Clean Vertical Bilingual Key-Value Stack */}
+        <div className="w-[66%] min-w-0 text-left space-y-[3px]">
           {/* NAME */}
           <div>
-            <span className="text-[8px] font-bold text-[#6B0D14] uppercase tracking-[0.05em] block leading-none mb-[1.5px]">
-              NAME
+            <span className="font-kannada bilingual-mixed-text text-[7.6px] font-bold text-[#6B0D14] block leading-tight mb-[1px]">
+              ಹೆಸರು / Name
             </span>
-            <p className="font-kannada bilingual-mixed-text font-bold text-[11.8px] text-[#111827] leading-[1.2] break-words">
+            <p className="font-kannada bilingual-mixed-text font-bold text-[11px] text-[#111827] leading-[1.2] break-words">
               {activeMember.fullName}
             </p>
           </div>
 
           {/* DESIGNATION */}
           <div>
-            <span className="text-[8px] font-bold text-[#6B0D14] uppercase tracking-[0.05em] block leading-none mb-[1.5px]">
-              DESIGNATION
+            <span className="font-kannada bilingual-mixed-text text-[7.6px] font-bold text-[#6B0D14] block leading-tight mb-[1px]">
+              ಹುದ್ದೆ / Designation
             </span>
-            <p className="font-kannada bilingual-mixed-text font-semibold text-[10px] text-slate-800 leading-[1.22] break-words">
+            <p className="font-kannada bilingual-mixed-text font-semibold text-[9.5px] text-slate-800 leading-[1.2] break-words">
               {designationText}
             </p>
           </div>
 
           {/* BLOOD GROUP */}
-          <div className="leading-[1.25]">
-            <span className="text-[8px] font-bold text-[#6B0D14] uppercase tracking-[0.04em]">
-              BLOOD GROUP:{' '}
+          <div className="leading-[1.22]">
+            <span className="font-kannada bilingual-mixed-text text-[7.6px] font-bold text-[#6B0D14]">
+              ರಕ್ತದ ಗುಂಪು / Blood Group:{' '}
             </span>
-            <span className="font-extrabold text-[11.5px] text-[#991B1B]">
-              {activeMember.bloodGroup || 'O+'}
+            <span className="font-extrabold text-[10.8px] text-[#991B1B]">
+              {activeMember.bloodGroup || '—'}
             </span>
           </div>
 
           {/* MOBILE NO */}
-          <div className="leading-[1.25]">
-            <span className="text-[8px] font-bold text-[#6B0D14] uppercase tracking-[0.04em]">
-              MOBILE NO:{' '}
+          <div className="leading-[1.22]">
+            <span className="font-kannada bilingual-mixed-text text-[7.4px] font-bold text-[#6B0D14]">
+              ಮೊಬೈಲ್ ಸಂಖ್ಯೆ / Mobile No:{' '}
             </span>
-            <span className="font-mono font-bold text-[11px] text-[#111827]">
+            <span className="font-mono font-bold text-[10.2px] text-[#111827]">
               {activeMember.phone}
             </span>
           </div>
 
           {/* DISTRICT */}
-          <div className="leading-[1.25]">
-            <span className="text-[8px] font-bold text-[#6B0D14] uppercase tracking-[0.04em]">
-              DISTRICT:{' '}
+          <div className="leading-[1.22]">
+            <span className="font-kannada bilingual-mixed-text text-[7.6px] font-bold text-[#6B0D14]">
+              ಜಿಲ್ಲೆ / District:{' '}
             </span>
-            <span className="font-semibold text-[10.5px] text-[#111827] break-words">
+            <span className="font-kannada bilingual-mixed-text font-semibold text-[10px] text-[#111827] break-words">
               {activeMember.district || 'Bengaluru'}
             </span>
           </div>
 
           {/* ID NUMBER */}
-          <div className="leading-[1.25]">
-            <span className="text-[8px] font-bold text-[#6B0D14] uppercase tracking-[0.04em]">
-              ID NUMBER:{' '}
+          <div className="leading-[1.22]">
+            <span className="font-kannada bilingual-mixed-text text-[7.4px] font-bold text-[#6B0D14]">
+              ಗುರುತಿನ ಸಂಖ್ಯೆ / ID Number:{' '}
             </span>
-            <span className="font-mono font-bold text-[11.5px] text-[#800000] tracking-tight">
+            <span className="font-mono font-bold text-[10.5px] text-[#800000] tracking-tight break-all">
               {activeMember.membershipId}
             </span>
           </div>
@@ -599,38 +610,44 @@ const DigitalIdCard = ({ initialMember = null }) => {
         <div className="grid grid-cols-2 gap-3 items-end border-t border-[#D4AF37]/60 pt-[3px]">
           {/* Signature 1: ಡಾ. ವೇಣುಗೋಪಾಲ ಎಂ ವಿ */}
           <div className="flex flex-col items-center text-center">
-            <div className="h-[30px] w-full flex items-end justify-center">
+            <div className="h-[28px] w-full flex items-end justify-center">
               <img
                 src="/assets/signatures/sig_venugopala.png"
                 alt="ಡಾ. ವೇಣುಗೋಪಾಲ ಎಂ ವಿ"
-                className="max-h-[30px] max-w-full object-contain block"
+                className="max-h-[28px] max-w-full object-contain block"
               />
             </div>
             <div className="w-full border-t border-[#6B0D14]/45 mt-[2px] pt-[1.5px]">
-              <p className="font-kannada font-bold text-[8.4px] text-[#52080E] leading-[1.22]">
+              <p className="font-kannada font-bold text-[8.2px] text-[#52080E] leading-[1.2]">
                 ಡಾ. ವೇಣುಗೋಪಾಲ ಎಂ ವಿ
               </p>
-              <span className="font-kannada font-semibold text-[7.2px] text-slate-700 block leading-[1.2]">
+              <span className="font-kannada bilingual-mixed-text font-semibold text-[6.8px] text-slate-700 block leading-[1.18]">
                 ಸಂಸ್ಥಾಪಕ ರಾಜ್ಯಾಧ್ಯಕ್ಷರು
+              </span>
+              <span className="font-semibold text-[6.2px] text-slate-600 block leading-[1.1]">
+                Founder State President
               </span>
             </div>
           </div>
 
           {/* Signature 2: ಡಾ. ಸತೀಶ್ ಸಿಂಹ ಎಚ್ಎಸ್ */}
           <div className="flex flex-col items-center text-center">
-            <div className="h-[30px] w-full flex items-end justify-center">
+            <div className="h-[28px] w-full flex items-end justify-center">
               <img
                 src="/assets/signatures/sig_satish_simha.png"
                 alt="ಡಾ. ಸತೀಶ್ ಸಿಂಹ ಎಚ್ಎಸ್"
-                className="max-h-[30px] max-w-full object-contain block"
+                className="max-h-[28px] max-w-full object-contain block"
               />
             </div>
             <div className="w-full border-t border-[#6B0D14]/45 mt-[2px] pt-[1.5px]">
-              <p className="font-kannada font-bold text-[8.4px] text-[#52080E] leading-[1.22]">
+              <p className="font-kannada font-bold text-[8.2px] text-[#52080E] leading-[1.2]">
                 ಡಾ. ಸತೀಶ್ ಸಿಂಹ ಎಚ್ಎಸ್
               </p>
-              <span className="font-kannada font-semibold text-[7.2px] text-slate-700 block leading-[1.2]">
+              <span className="font-kannada bilingual-mixed-text font-semibold text-[6.8px] text-slate-700 block leading-[1.18]">
                 ರಾಜ್ಯ ಪ್ರಧಾನ ಕಾರ್ಯದರ್ಶಿ
+              </span>
+              <span className="font-semibold text-[6.2px] text-slate-600 block leading-[1.1]">
+                State General Secretary
               </span>
             </div>
           </div>
@@ -639,12 +656,12 @@ const DigitalIdCard = ({ initialMember = null }) => {
 
       {/* 4. FULL-WIDTH MAROON FOOTER RIBBON (No letter-spacing on Kannada so conjuncts stay crisp) */}
       <div
-        className="relative z-10 mt-auto border-t-[1.5px] border-[#D4AF37] py-[4px] px-2 text-center"
+        className="relative z-10 mt-auto border-t-[1.5px] border-[#D4AF37] pt-[2px] pb-[6px] px-2 text-center"
         style={{
           background: 'linear-gradient(90deg, #52080E 0%, #7B1018 50%, #52080E 100%)'
         }}
       >
-        <p className="font-kannada font-bold text-[#F7E7A9] text-[11.2px] leading-[1.35] flex items-center justify-center gap-[9px]">
+        <p className="font-kannada font-bold text-[#F7E7A9] text-[10.8px] leading-[1.4] flex items-center justify-center gap-[9px]">
           <span>★</span>
           <span>ಧರ್ಮ</span>
           <span>★</span>
@@ -661,98 +678,116 @@ const DigitalIdCard = ({ initialMember = null }) => {
   const renderBackCard = () => (
     <SacredPortraitCardShell cardRef={backCardRef} id="aktapa-card-back">
       {/* 1. TOP MAROON & GOLD POINTED RIBBON */}
-      <div className="relative z-10 px-[10px] pt-[10px] pb-[4px]">
+      <div className="relative z-10 px-[10px] pt-[6px] pb-[2px]">
         <PointedRibbon
-          title="AUTHORIZATION & IMPORTANT NOTES"
-          textSizeClass="text-[9.2px]"
+          title="ಅಧಿಕಾರ ಮತ್ತು ಸೂಚನೆಗಳು / Authorization & Notes"
+          textSizeClass="text-[7.2px]"
         />
       </div>
 
+      {/* 1B. COMPACT SACRED ROW: First shreelakshmi.jpg + Next 3-Acharyas Image */}
+      <div className="relative z-10 flex items-center justify-center gap-[6px] px-[10px] pb-[2px]">
+        <div className="h-[34px] rounded-[4px] border border-[#C8922A] bg-white p-[1px] shadow-xs overflow-hidden shrink-0">
+          <img
+            src="/assets/shreelakshmi.jpg"
+            alt="Sri Gayatri Devi"
+            className="h-full w-auto object-cover block rounded-[2px]"
+          />
+        </div>
+        <div className="h-[34px] rounded-[4px] border border-[#C8922A]/85 bg-white p-[1px] shadow-xs overflow-hidden shrink-0">
+          <img
+            src="/assets/trimathastha_acharyas.jpg"
+            alt="Trimathastha Acharyas"
+            className="h-full w-auto object-contain block rounded-[2px]"
+          />
+        </div>
+      </div>
+
       {/* 2. INNER ROUNDED CREAM INFO PANEL (Thin Double Gold Border) */}
-      <div className="relative z-10 mx-[10px] my-[4px] flex-1 rounded-[10px] border-[1.8px] border-[#C8922A] bg-[#FFFDF8]/95 px-[10px] py-[8px] shadow-sm flex flex-col justify-between text-left">
+      <div className="relative z-10 mx-[10px] my-[2px] flex-1 rounded-[10px] border-[1.8px] border-[#C8922A] bg-[#FFFDF8]/95 px-[9px] py-[5px] shadow-sm flex flex-col justify-between text-left">
         <div className="pointer-events-none absolute inset-[2.5px] rounded-[7px] border border-[#E2CA52]/75" />
 
         {/* Registered Office Address */}
-        <div className="relative z-10 flex items-start gap-[8px]">
-          <div className="w-[22px] h-[22px] rounded-full bg-[#6B0D14] border border-[#D4AF37] flex items-center justify-center shrink-0 mt-0.5 shadow-xs">
-            <MapPin className="w-[11.5px] h-[11.5px] text-[#F7E7A9]" />
+        <div className="relative z-10 flex items-start gap-[7px]">
+          <div className="w-[20px] h-[20px] rounded-full bg-[#6B0D14] border border-[#D4AF37] flex items-center justify-center shrink-0 mt-0.5 shadow-xs">
+            <MapPin className="w-[10.5px] h-[10.5px] text-[#F7E7A9]" />
           </div>
           <div className="min-w-0">
-            <strong className="block text-[#52080E] font-bold uppercase text-[8.4px] tracking-[0.04em] leading-[1.2]">
-              REGISTERED OFFICE / PRADHANA KACHERI
+            <strong className="block font-kannada bilingual-mixed-text text-[#52080E] font-bold text-[7.6px] leading-[1.15]">
+              ಪ್ರಧಾನ ಕಚೇರಿ / Registered Office
             </strong>
-            <p className="text-[8.1px] text-slate-800 font-sans font-semibold leading-[1.3] mt-[2px]">
+            <p className="text-[7.3px] text-slate-800 font-sans font-semibold leading-[1.22] mt-[1px]">
               No.66, Khata No.241, Assessment No.159, Huikyathanahalli Village, Dasanapura Hobli, Bengaluru North Taluk
             </p>
-            <p className="font-kannada font-semibold text-[8.3px] text-[#111827] leading-[1.34] mt-[2px]">
+            <p className="font-kannada font-semibold text-[7.5px] text-[#111827] leading-[1.24] mt-[1px]">
               ನಂ.66, ಖಾತಾ ನಂ.241, ಅಸೆಸ್ಮೆಂಟ್ ನಂ.159ನೇ, ಹಾಗೂ ಹಾರೋಕ್ಯಾತನಳ್ಳಿ ಗ್ರಾಮ, ದಾಸನಪುರ ಹೋಬಳಿ, ಬೆಂಗಳೂರು ಉತ್ತರ ತಾಲ್ಲೂಕು
             </p>
           </div>
         </div>
 
-        <LotusDivider className="relative z-10 my-[1.5px]" />
+        <LotusDivider className="relative z-10 my-0" />
 
         {/* Helpline / Contact Numbers */}
-        <div className="relative z-10 flex items-center gap-[8px]">
-          <div className="w-[22px] h-[22px] rounded-full bg-[#6B0D14] border border-[#D4AF37] flex items-center justify-center shrink-0 shadow-xs">
-            <Phone className="w-[11.5px] h-[11.5px] text-[#F7E7A9]" />
+        <div className="relative z-10 flex items-center gap-[7px]">
+          <div className="w-[20px] h-[20px] rounded-full bg-[#6B0D14] border border-[#D4AF37] flex items-center justify-center shrink-0 shadow-xs">
+            <Phone className="w-[10.5px] h-[10.5px] text-[#F7E7A9]" />
           </div>
-          <div className="leading-[1.25] min-w-0">
-            <span className="text-[#52080E] font-bold uppercase text-[8px] tracking-[0.04em] block">
-              EMERGENCY CONTACT / HELPLINE
+          <div className="leading-[1.18] min-w-0">
+            <span className="font-kannada bilingual-mixed-text text-[#52080E] font-bold text-[7.4px] block">
+              ಸಹಾಯವಾಣಿ / Emergency Helpline
             </span>
-            <span className="font-mono font-bold text-[9.8px] text-[#111827]">
+            <span className="font-mono font-bold text-[9px] text-[#111827]">
               9880644409 • 7975678005 • 98457 30892
             </span>
           </div>
         </div>
 
-        <LotusDivider className="relative z-10 my-[1.5px]" />
+        <LotusDivider className="relative z-10 my-0" />
 
         {/* Official Email */}
-        <div className="relative z-10 flex items-center gap-[8px]">
-          <div className="w-[22px] h-[22px] rounded-full bg-[#6B0D14] border border-[#D4AF37] flex items-center justify-center shrink-0 shadow-xs">
-            <Mail className="w-[11.5px] h-[11.5px] text-[#F7E7A9]" />
+        <div className="relative z-10 flex items-center gap-[7px]">
+          <div className="w-[20px] h-[20px] rounded-full bg-[#6B0D14] border border-[#D4AF37] flex items-center justify-center shrink-0 shadow-xs">
+            <Mail className="w-[10.5px] h-[10.5px] text-[#F7E7A9]" />
           </div>
-          <div className="leading-[1.25] min-w-0">
-            <span className="text-[#52080E] font-bold uppercase text-[8px] tracking-[0.04em] block">
-              OFFICIAL EMAIL
+          <div className="leading-[1.18] min-w-0">
+            <span className="font-kannada bilingual-mixed-text text-[#52080E] font-bold text-[7.4px] block">
+              ಅಧಿಕೃತ ಇಮೇಲ್ / Official Email
             </span>
-            <span className="font-sans font-bold text-[9.5px] text-[#111827]">
+            <span className="font-sans font-bold text-[8.8px] text-[#111827]">
               {ORG_DETAILS.email} • www.aktapa.com
             </span>
           </div>
         </div>
 
-        <LotusDivider className="relative z-10 my-[1.5px]" />
+        <LotusDivider className="relative z-10 my-0" />
 
         {/* Official Important Notes */}
-        <div className="relative z-10 bg-[#FCF6E6]/90 border border-[#D4AF37]/50 rounded-[6px] px-[8px] py-[4.5px] space-y-[2px]">
-          <p className="font-kannada text-[7.8px] font-semibold text-[#52080E] leading-[1.3]">
+        <div className="relative z-10 bg-[#FCF6E6]/90 border border-[#D4AF37]/50 rounded-[5px] px-[7px] py-[3px] space-y-[1px]">
+          <p className="font-kannada text-[7.2px] font-semibold text-[#52080E] leading-[1.22]">
             • ಈ ಗುರುತಿನ ಚೀಟಿಯು ಸಂಘದ ಅಧಿಕೃತ ಆಸ್ತಿಯಾಗಿದ್ದು, ದುರುಪಯೋಗಪಡಿಸಿಕೊಳ್ಳುವುದು ಶಿಕ್ಷಾರ್ಹ.
           </p>
-          <p className="text-[7.4px] font-medium text-slate-700 leading-[1.25]">
+          <p className="text-[6.8px] font-medium text-slate-700 leading-[1.18]">
             • Non-transferable official identity card. If found, please return to Pradhana Kacheri.
           </p>
         </div>
 
-        <LotusDivider className="relative z-10 my-[1.5px]" />
+        <LotusDivider className="relative z-10 my-0" />
 
         {/* Bottom 2-Column Scanner Row: Verification QR + Official UPI Scanner (No valid/issue date) */}
-        <div className="relative z-10 grid grid-cols-[1fr_auto_1fr] items-start gap-[8px] pt-[1px]">
+        <div className="relative z-10 grid grid-cols-[1fr_auto_1fr] items-start gap-[8px] pb-[2px]">
           {/* Left: Live Member Verification QR Code */}
           <div className="flex flex-col items-center text-center">
-            <div className="w-[68px] h-[68px] rounded-[6px] border border-[#C8922A] p-[3px] bg-white shadow-xs flex items-center justify-center">
+            <div className="w-[50px] h-[50px] rounded-[5px] border border-[#C8922A] p-[2px] bg-white shadow-xs flex items-center justify-center">
               <QRCodeCanvas
                 value={verificationUrl}
-                size={60}
+                size={44}
                 level="M"
                 bgColor="#FFFFFF"
                 fgColor="#111827"
               />
             </div>
-            <span className="text-[7.2px] font-bold text-[#52080E] mt-[3px] leading-[1.15] uppercase tracking-tight">
-              Scan for Verification
+            <span className="font-kannada bilingual-mixed-text text-[6.4px] font-bold text-[#52080E] mt-[2px] leading-[1.2]">
+              ಪರಿಶೀಲನೆಗೆ ಸ್ಕ್ಯಾನ್ / Scan to Verify
             </span>
           </div>
 
@@ -761,18 +796,18 @@ const DigitalIdCard = ({ initialMember = null }) => {
 
           {/* Right: Official Bank UPI Scanner */}
           <div className="flex flex-col items-center text-center">
-            <div className="w-[68px] h-[68px] rounded-[6px] border border-[#C8922A] p-[2px] bg-white shadow-xs overflow-hidden flex items-center justify-center">
+            <div className="w-[50px] h-[50px] rounded-[5px] border border-[#C8922A] p-[2px] bg-white shadow-xs overflow-hidden flex items-center justify-center">
               <img
                 src="/assets/aktapa_scanner.jpg"
                 alt="AKTAPA Bank UPI Scanner"
                 className="w-full h-full object-contain contrast-125 brightness-105 block"
               />
             </div>
-            <span className="text-[6.8px] font-mono font-bold text-[#52080E] mt-[3px] leading-[1.15]">
+            <span className="text-[6.4px] font-mono font-bold text-[#52080E] mt-[2px] leading-[1.15]">
               AKTAPASAMITHI@kbl
             </span>
-            <span className="text-[6px] font-semibold text-slate-600 uppercase leading-none mt-[1.5px]">
-              Official UPI Scanner
+            <span className="font-kannada bilingual-mixed-text text-[5.9px] font-semibold text-slate-600 leading-[1.2] mt-[0.5px]">
+              ಅಧಿಕೃತ UPI / Official UPI Scanner
             </span>
           </div>
         </div>
@@ -780,15 +815,15 @@ const DigitalIdCard = ({ initialMember = null }) => {
 
       {/* 3. BOTTOM MAROON FOOTER STRIP */}
       <div
-        className="relative z-10 mt-auto border-t-[1.5px] border-[#D4AF37] py-[4px] px-2 text-center"
+        className="relative z-10 mt-auto border-t-[1.5px] border-[#D4AF37] pt-[2px] pb-[5px] px-2 text-center"
         style={{
           background: 'linear-gradient(90deg, #52080E 0%, #7B1018 50%, #52080E 100%)'
         }}
       >
-        <p className="text-[7.4px] font-bold uppercase tracking-[0.04em] text-[#F7E7A9] leading-[1.25]">
-          Approved By Karnataka Govt · Reg. No: NGB-4-00747-2025-26
+        <p className="font-kannada bilingual-mixed-text text-[6.7px] font-bold text-[#F7E7A9] leading-[1.24]">
+          ಕರ್ನಾಟಕ ಸರ್ಕಾರ ಅನುಮೋದಿತ / Approved By Karnataka Govt · Reg: NGB-4-00747-2025-26
         </p>
-        <p className="text-[6.8px] font-mono font-semibold text-[#FFFDF5]/95 leading-[1.25] mt-[1px]">
+        <p className="text-[6.4px] font-mono font-semibold text-[#FFFDF5]/95 leading-[1.2] mt-[0.5px]">
           {ORG_DETAILS.email} · 9880644409 · www.aktapa.com
         </p>
       </div>
@@ -908,8 +943,8 @@ const DigitalIdCard = ({ initialMember = null }) => {
               aria-hidden={!isFrontVisible}
             >
               {isFrontVisible && (
-                <p className="text-center font-serif font-bold text-xs tracking-[0.22em] text-[#946507] uppercase mb-1.5 no-print">
-                  FRONT
+                <p className="font-kannada bilingual-mixed-text text-center font-serif font-bold text-xs text-[#946507] mb-1.5 no-print">
+                  ಮುಂಭಾಗ / FRONT
                 </p>
               )}
               <div
@@ -939,8 +974,8 @@ const DigitalIdCard = ({ initialMember = null }) => {
               aria-hidden={!isBackVisible}
             >
               {isBackVisible && (
-                <p className="text-center font-serif font-bold text-xs tracking-[0.22em] text-[#946507] uppercase mb-1.5 no-print">
-                  BACK
+                <p className="font-kannada bilingual-mixed-text text-center font-serif font-bold text-xs text-[#946507] mb-1.5 no-print">
+                  ಹಿಂಭಾಗ / BACK
                 </p>
               )}
               <div

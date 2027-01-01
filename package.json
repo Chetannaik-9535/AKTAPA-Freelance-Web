@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Full-Stack Bilingual (Kannada & English) Membership Registration & Digital ID Card Application for All Karnataka Trimathastha Archakas & Purohits Welfare Association",
+  "description": "Full-Stack Bilingual (Kannada & English) Membership Registration & Digital ID Card Application for Akhila Karnataka Trimathastha Archakara and Purohitha Kshemabhivruddhi Samiti (Regd) (AKTAPA.)",
   "scripts": {
     "install-all": "npm install && npm install --prefix server && npm install --prefix client",
     "dev": "node run-dev.js",

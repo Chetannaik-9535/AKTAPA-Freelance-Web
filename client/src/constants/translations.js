@@ -1,6 +1,6 @@
 export const ORG_DETAILS = {
-  nameKn: 'ಅಖಿಲ ಕರ್ನಾಟಕ ತ್ರಿಮತಸ್ಥ ಅರ್ಚಕರ ಮತ್ತು ಪುರೋಹಿತರ ಕ್ಷೇಮಾಭಿವೃದ್ಧಿ ಸಮಿತಿ.',
-  nameEn: 'ALL KARNATAKA TRIMATHASTHA ARCHAKAS AND PUROHITS WELFARE ASSOCIATION.',
+  nameKn: 'ಅಖಿಲ ಕರ್ನಾಟಕ ತ್ರಿಮತಸ್ಥ ಅರ್ಚಕರ ಮತ್ತು ಪುರೋಹಿತರ ಕ್ಷೇಮಾಭಿವೃದ್ಧಿ ಸಮಿತಿ. (ರಿ)',
+  nameEn: 'Akhila Karnataka Trimathastha Archakara and Purohitha Kshemabhivruddhi Samiti (Regd) (AKTAPA.)',
   acronym: 'AKTAPA',
   govtApproval: 'Approved By Karnataka Govt',
   regNo: 'Registration No: NGB-4-00747-2025-26',

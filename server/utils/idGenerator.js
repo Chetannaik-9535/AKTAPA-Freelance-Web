@@ -66,3 +66,73 @@ export const generateMembershipId = (district, serialNumber = 1, orgPrefix = 'AK
   const paddedSerial = String(serialNumber).padStart(6, '0');
   return `${orgPrefix}${paddedSerial}`;
 };
+
+/**
+ * Resolves the next unique Membership ID without reusing numbers if older records are deleted.
+ */
+export const resolveNextMembershipId = async ({
+  district,
+  isUsingLocalStore,
+  localStore,
+  Member,
+  orgPrefix = 'AKTAPA'
+}) => {
+  const suffixRegex = /(\d+)$/;
+
+  if (isUsingLocalStore) {
+    const records = localStore.getAll();
+    let maxSerial = records.length;
+    const usedIds = new Set();
+
+    for (const rec of records) {
+      const id = String(rec?.membershipId || '').trim();
+      if (!id) continue;
+      usedIds.add(id.toUpperCase());
+      const match = id.match(suffixRegex);
+      if (match) {
+        const parsed = Number(match[1]);
+        if (Number.isFinite(parsed) && parsed > maxSerial) {
+          maxSerial = parsed;
+        }
+      }
+    }
+
+    let nextSerial = maxSerial + 1;
+    let candidate = generateMembershipId(district, nextSerial, orgPrefix);
+    while (usedIds.has(candidate.toUpperCase())) {
+      nextSerial += 1;
+      candidate = generateMembershipId(district, nextSerial, orgPrefix);
+    }
+    return candidate;
+  }
+
+  // MongoDB O(1) path for 50,000+ members: inspect total count + recent 200 IDs, verify with index lookup
+  try {
+    const [totalCount, recentDocs] = await Promise.all([
+      Member.countDocuments({}),
+      Member.find({}, { membershipId: 1 }).sort({ createdAt: -1, _id: -1 }).limit(200).lean()
+    ]);
+
+    let maxSerial = totalCount;
+    for (const doc of recentDocs) {
+      const match = String(doc?.membershipId || '').trim().match(suffixRegex);
+      if (match) {
+        const parsed = Number(match[1]);
+        if (Number.isFinite(parsed) && parsed > maxSerial) {
+          maxSerial = parsed;
+        }
+      }
+    }
+
+    let nextSerial = maxSerial + 1;
+    let candidate = generateMembershipId(district, nextSerial, orgPrefix);
+    while (await Member.exists({ membershipId: candidate })) {
+      nextSerial += 1;
+      candidate = generateMembershipId(district, nextSerial, orgPrefix);
+    }
+    return candidate;
+  } catch {
+    const fallbackSerial = (localStore.getAll().length || 0) + 1;
+    return generateMembershipId(district, fallbackSerial, orgPrefix);
+  }
+};

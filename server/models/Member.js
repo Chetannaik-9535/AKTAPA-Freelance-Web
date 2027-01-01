@@ -32,10 +32,55 @@ const memberSchema = new mongoose.Schema(
       type: String,
       default: 'Male'
     },
+    age: {
+      type: Number,
+      default: null,
+      min: [0, 'Age cannot be negative']
+    },
+    nakshatra: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    rashi: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    veda: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    sutra: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    subSect: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    educationalQualification: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    jobDetails: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    annualIncome: {
+      type: String,
+      trim: true,
+      default: ''
+    },
     bloodGroup: {
       type: String,
-      required: [true, 'Blood group is required'],
-      default: 'O+'
+      trim: true,
+      default: ''
     },
     photoUrl: {
       type: String,
@@ -77,8 +122,8 @@ const memberSchema = new mongoose.Schema(
     },
     taluk: {
       type: String,
-      required: [true, 'Taluk is required'],
-      trim: true
+      trim: true,
+      default: ''
     },
     pincode: {
       type: String,
@@ -141,6 +186,11 @@ const memberSchema = new mongoose.Schema(
       trim: true,
       default: ''
     },
+    razorpayPaymentId: {
+      type: String,
+      trim: true,
+      default: undefined
+    },
     utrNumber: {
       type: String,
       trim: true,
@@ -173,7 +223,11 @@ const memberSchema = new mongoose.Schema(
   }
 );
 
-// Search indexing & uniqueness (ignores empty/missing Aadhar & UTR on legacy records)
+// Search indexing, 50k+ roster sort/filter performance & uniqueness
+memberSchema.index({ createdAt: -1 });
+memberSchema.index({ district: 1, createdAt: -1 });
+memberSchema.index({ status: 1, createdAt: -1 });
+memberSchema.index({ phone: 1 });
 memberSchema.index({ fullName: 'text', phone: 'text', membershipId: 'text' });
 memberSchema.index(
   { aadharNumber: 1 },
@@ -187,6 +241,13 @@ memberSchema.index(
   {
     unique: true,
     partialFilterExpression: { utrNumber: { $type: 'string', $gt: '' } }
+  }
+);
+memberSchema.index(
+  { razorpayPaymentId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { razorpayPaymentId: { $type: 'string', $gt: '' } }
   }
 );
 

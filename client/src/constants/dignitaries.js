@@ -6,6 +6,7 @@ export const PRIMARY_LEADERS = [
     titleKn: 'ಸಂಸ್ಥಾಪಕ ರಾಜ್ಯಾಧ್ಯಕ್ಷರು',
     titleEn: 'Founder State President',
     photo: '/assets/dr_venugopal.jpg',
+    photoFit: 'contain',
     badge: 'Founder State President',
     messageKn: 'ಅಖಿಲ ಕರ್ನಾಟಕದ ತ್ರಿಮತಸ್ಥ ಅರ್ಚಕರ ಮತ್ತು ಪುರೋಹಿತರ ಸರ್ವಾಂಗೀಣ ಕ್ಷೇಮಾಭಿವೃದ್ಧಿ, ಗೌರವ ಹಾಗೂ ಹಿತರಕ್ಷಣೆ ನಮ್ಮ ಪರಮ ಧ್ಯೇಯ.',
     messageEn: 'Dedicated to the holistic welfare, dignity, recognition and protection of Trimathastha archakas and purohits across Karnataka.'
@@ -25,10 +26,10 @@ export const PRIMARY_LEADERS = [
     id: 20,
     nameKn: 'ಡಾ ಜೆ ಶ್ರೀನಿವಾಸಮೂರ್ತಿ',
     nameEn: 'Dr. J. Srinivasamurthy',
-    titleKn: 'ರಾಜ್ಯಾಧ್ಯಕ್ಷರು.',
-    titleEn: 'State President',
+    titleKn: 'ಗೌರವಾಧ್ಯಕ್ಷರು',
+    titleEn: 'Honorary President',
     photo: '/assets/dr_j_srinivasamurthy.jpg',
-    badge: 'State President'
+    badge: 'Honorary President'
   },
   {
     id: 21,
@@ -40,14 +41,13 @@ export const PRIMARY_LEADERS = [
     badge: 'Heads of State Legal Entities'
   },
   {
-    id: 22,
-    nameKn: 'ಶ್ರೀಮತಿ ಎಸ್. ವಿ ಗಿರಿಜಾ ರಾಧಾಕೃಷ್ಣ',
-    nameEn: 'Mrs. S. V. Girija Radhakrishna',
-    titleKn: 'ಮಹಿಳಾ ಘಟಕದ ರಾಜ್ಯಾಧ್ಯಕ್ಷರು',
-    titleEn: "State President of the Women's Wing",
-    photo: '/assets/smt_girija_radhakrishna.jpg',
-    photoPosition: 'object-[50%_12%]',
-    badge: "Women's Wing President"
+    id: 19,
+    nameKn: 'ಶ್ರೀಕಾಂತ್',
+    nameEn: 'Srikanth',
+    titleKn: 'ರಾಜ್ಯ ಕಾರ್ಯಾಧ್ಯಕ್ಷರು',
+    titleEn: 'State Working President',
+    photo: '/assets/srikanth.jpg',
+    badge: 'State Working President'
   }
 ];
 
@@ -101,10 +101,10 @@ const RAW_CAROUSEL_OFFICE_BEARERS = [
     id: 9,
     nameKn: 'ಬ್ರಹ್ಮಾನಂದ ಹೆಗಡೆ',
     nameEn: 'Brahmananda Hegde',
-    titleKn: 'ರಾಜ್ಯ ಕಾರ್ಯಾಧ್ಯಕ್ಷರು',
-    titleEn: 'State Working President',
+    titleKn: 'ಯುವ ಘಟಕದ ಅಧ್ಯಕ್ಷರು',
+    titleEn: 'President of the Youth Wing',
     photo: '/assets/brahmananda_hegde.jpg',
-    badge: 'State Working President'
+    badge: 'President of the Youth Wing'
   },
   {
     id: 10,
@@ -128,10 +128,10 @@ const RAW_CAROUSEL_OFFICE_BEARERS = [
     id: 12,
     nameKn: 'ಪನ್ನಗರಾಜ ಕುಲಕರಣಿ',
     nameEn: 'Pannagaraja Kulkarni',
-    titleKn: 'ರಾಜ್ಯ ಸಂಘಟನಾ ಕಾರ್ಯದರ್ಶಿ',
-    titleEn: 'State Organizing Secretary',
+    titleKn: 'ಮಾಧ್ಯಮ ಸಲಹೆಗಾರರು',
+    titleEn: 'Media Consultants',
     photo: '/assets/pannagaraja_kulkarni.jpg',
-    badge: 'State Organizing Secretary'
+    badge: 'Media Consultants'
   },
   {
     id: 14,
@@ -140,6 +140,7 @@ const RAW_CAROUSEL_OFFICE_BEARERS = [
     titleKn: 'ರಾಜ್ಯ ಸಂಘಟನಾ ಕಾರ್ಯದರ್ಶಿ',
     titleEn: 'State Organizing Secretary',
     photo: '/assets/prashanth_shastri.jpg',
+    photoPosition: 'object-center',
     badge: 'State Organizing Secretary'
   },
   {
@@ -149,12 +150,13 @@ const RAW_CAROUSEL_OFFICE_BEARERS = [
     titleKn: 'ರಾಜ್ಯ ಸಂಘಟನಾ ಕಾರ್ಯದರ್ಶಿ',
     titleEn: 'State Organizing Secretary',
     photo: '/assets/raghu_dixit.jpg',
+    photoPosition: 'object-center',
     badge: 'State Organizing Secretary'
   },
   {
     id: 16,
-    nameKn: 'ನಾಗೇಂದ್ರ',
-    nameEn: 'Nagendra',
+    nameKn: 'ನಾಗೇಂದ್ರ ಎಮ್. ಜೆ',
+    nameEn: 'Nagendra M. J',
     titleKn: 'ರಾಜ್ಯ ಸಂಘಟನಾ ಕಾರ್ಯದರ್ಶಿ',
     titleEn: 'State Organizing Secretary',
     photo: '/assets/nagendra.jpg',
@@ -162,8 +164,8 @@ const RAW_CAROUSEL_OFFICE_BEARERS = [
   },
   {
     id: 17,
-    nameKn: 'ಪ್ರಸಾದ್ ಎಂವಿ',
-    nameEn: 'Prasad M V',
+    nameKn: 'ನಾಗೇಂದ್ರ ಪ್ರಸಾದ್ ಎಂ . ವಿ',
+    nameEn: 'Nagendra Prasad M. V',
     titleKn: 'ರಾಜ್ಯ ನಿರ್ದೇಶಕರು',
     titleEn: 'State Director',
     photo: '/assets/prasad_mv.jpg',
@@ -176,15 +178,6 @@ const RAW_CAROUSEL_OFFICE_BEARERS = [
     titleKn: 'ರಾಜ್ಯ ಉಪಾಧ್ಯಕ್ಷರು',
     titleEn: 'State Vice President',
     photo: '/assets/ganapathi_shastri.jpg',
-    badge: 'State Vice President'
-  },
-  {
-    id: 19,
-    nameKn: 'ಶ್ರೀಕಾಂತ್',
-    nameEn: 'Srikanth',
-    titleKn: 'ರಾಜ್ಯ ಉಪಾಧ್ಯಕ್ಷರು',
-    titleEn: 'State Vice President',
-    photo: '/assets/srikanth.jpg',
     badge: 'State Vice President'
   },
   {
@@ -206,6 +199,46 @@ const RAW_CAROUSEL_OFFICE_BEARERS = [
     photo: '/assets/puneeth_kodlur.jpg',
     photoPosition: 'object-[50%_12%]',
     badge: 'Mysuru District President'
+  },
+  {
+    id: 25,
+    nameKn: 'ರಾಘವೇಂದ್ರ ಭಟ್',
+    nameEn: 'Raghavendra Bhat',
+    titleKn: 'ರಾಜ್ಯ ನಿರ್ದೇಶಕರು',
+    titleEn: 'State Director',
+    photo: '/assets/raghavendra_bhat.jpg',
+    photoPosition: 'object-[50%_12%]',
+    badge: 'State Director'
+  },
+  {
+    id: 26,
+    nameKn: 'ಪ್ರಸಾದ್',
+    nameEn: 'Prasad',
+    titleKn: 'ರಾಜ್ಯ ಬಾಣಸಿಗ ಘಟಕದ ಅಧ್ಯಕ್ಷರು',
+    titleEn: "President of the State Cooks' Unit",
+    photo: '/assets/prasad_cooks.jpg',
+    photoPosition: 'object-center',
+    badge: "President of the State Cooks' Unit"
+  },
+  {
+    id: 22,
+    nameKn: 'ಶ್ರೀಮತಿ ಎಸ್. ವಿ ಗಿರಿಜಾ ರಾಧಾಕೃಷ್ಣ',
+    nameEn: 'Mrs. S. V. Girija Radhakrishna',
+    titleKn: 'ಮಹಿಳಾ ಘಟಕದ ರಾಜ್ಯಾಧ್ಯಕ್ಷರು',
+    titleEn: "State President of the Women's Wing",
+    photo: '/assets/smt_girija_radhakrishna.jpg',
+    photoPosition: 'object-[50%_12%]',
+    badge: "Women's Wing President"
+  },
+  {
+    id: 27,
+    nameKn: 'ಎನ್. ವೆಂಕಟೇಶ್ ಬಾಬು',
+    nameEn: 'N. Venkatesh Babu',
+    titleKn: 'ಮಾಧ್ಯಮ ಸಲಹೆಗಾರರು',
+    titleEn: 'Media Consultants',
+    photo: '/assets/n_venkatesh_babu.jpg',
+    photoPosition: 'object-[50%_12%]',
+    badge: 'Media Consultants'
   }
 ];
 

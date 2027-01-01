@@ -8,7 +8,7 @@ const isWindows = process.platform === 'win32';
 const npmCmd = isWindows ? 'npm.cmd' : 'npm';
 
 console.log('🚀 Starting AKTAPA Full-Stack Application...');
-console.log('🏛️  All Karnataka Trimathastha Archakas and Purohits Welfare Association');
+console.log('🏛️  Akhila Karnataka Trimathastha Archakara and Purohitha Kshemabhivruddhi Samiti (Regd) (AKTAPA.)');
 
 const server = spawn(npmCmd, ['run', 'dev'], {
   cwd: path.join(__dirname, 'server'),

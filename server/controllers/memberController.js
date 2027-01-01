@@ -101,8 +101,8 @@ export const verifyMember = async (req, res) => {
         gotra: member.gotra || '',
         specialization: member.specialization || '',
         issuedDate: member.issuedDate || member.createdAt,
-        associationNameKn: 'ಅಖಿಲ ಕರ್ನಾಟಕ ತ್ರಿಮತಸ್ಥ ಅರ್ಚಕರ ಮತ್ತು ಪುರೋಹಿತರ ಕ್ಷೇಮಾಭಿವೃದ್ಧಿ ಸಮಿತಿ.',
-        associationNameEn: 'ALL KARNATAKA TRIMATHASTHA ARCHAKAS AND PUROHITS WELFARE ASSOCIATION.'
+        associationNameKn: 'ಅಖಿಲ ಕರ್ನಾಟಕ ತ್ರಿಮತಸ್ಥ ಅರ್ಚಕರ ಮತ್ತು ಪುರೋಹಿತರ ಕ್ಷೇಮಾಭಿವೃದ್ಧಿ ಸಮಿತಿ. (ರಿ)',
+        associationNameEn: 'Akhila Karnataka Trimathastha Archakara and Purohitha Kshemabhivruddhi Samiti (Regd) (AKTAPA.)'
       },
       verifiedAt: new Date().toISOString()
     });

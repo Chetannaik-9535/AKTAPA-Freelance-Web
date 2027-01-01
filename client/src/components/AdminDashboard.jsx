@@ -9,13 +9,23 @@ import {
 import { toast } from 'sonner';
 import { KARNATAKA_DISTRICTS, BLOOD_GROUPS } from '../constants/karnatakaDistricts';
 import { ORG_DETAILS, PAYMENT_CONFIG } from '../constants/translations';
+import {
+  INITIAL_COMMON_MEMBER_FIELDS,
+  calculateAgeFromDob,
+  validateCommonMemberFields,
+  appendCommonMemberFormData
+} from '../constants/memberFormOptions';
 import DigitalIdCard from './DigitalIdCard';
-import GotraSelect from './GotraSelect';
+import MemberDetailsFields from './MemberDetailsFields';
 import { getFullPhotoUrl } from '../services/api';
 import api, { SERVER_BASE_URL } from '../services/api';
 
 const AdminDashboard = ({ adminUser, onLogout }) => {
   const [members, setMembers] = useState([]);
+  const [totalMembersCount, setTotalMembersCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const PAGE_SIZE = 100;
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -37,24 +47,41 @@ const AdminDashboard = ({ adminUser, onLogout }) => {
 
   // VIP Member Form State (Main Peoples Registration - Fixed Rs. 200 fee)
   const [showVipScanner, setShowVipScanner] = useState(false);
+  const [vipErrors, setVipErrors] = useState({});
   const [vipForm, setVipForm] = useState({
-    fullName: '',
-    fatherOrHusbandName: '',
-    dob: '',
-    gotra: '',
-    phone: '',
-    aadhar: '',
+    ...INITIAL_COMMON_MEMBER_FIELDS,
     district: 'Bengaluru Urban',
-    taluk: '',
-    address: '',
-    bloodGroup: 'O+',
+    blood: '',
     designation: 'Senior VIP Member / ವಿಶೇಷ ಗೌರವ ಸದಸ್ಯರು',
     profession: 'Both',
+    aadhar: '',
     utrNumber: '',
     paymentMethod: 'UPI',
     photoFile: null,
     photoPreview: ''
   });
+
+  const handleVipFieldChange = (field, value) => {
+    setVipForm((prev) => ({ ...prev, [field]: value }));
+    if (vipErrors[field]) setVipErrors((prev) => ({ ...prev, [field]: null }));
+  };
+
+  const handleVipNumericChange = (field, rawVal, maxLen) => {
+    const clean = String(rawVal || '').replace(/\D/g, '').slice(0, maxLen);
+    handleVipFieldChange(field, clean);
+  };
+
+  const handleVipDobChange = (dobValue) => {
+    const computedAge = calculateAgeFromDob(dobValue);
+    setVipForm((prev) => ({
+      ...prev,
+      dob: dobValue,
+      ...(computedAge !== '' ? { age: computedAge } : {})
+    }));
+    if (vipErrors.dob || vipErrors.age) {
+      setVipErrors((prev) => ({ ...prev, dob: null, age: null }));
+    }
+  };
 
   const vipFixedUpiUri = `upi://pay?ver=01&orgid=${PAYMENT_CONFIG.orgId}&mode=01&pa=${PAYMENT_CONFIG.upiId}&pn=${encodeURIComponent(PAYMENT_CONFIG.payeeName)}&mc=${PAYMENT_CONFIG.merchantCode}&cu=INR&am=${PAYMENT_CONFIG.feeFormatted}&mam=${PAYMENT_CONFIG.feeFormatted}&tn=${encodeURIComponent('AKTAPA VIP Fee 200')}`;
 
@@ -81,8 +108,8 @@ const AdminDashboard = ({ adminUser, onLogout }) => {
     }
   };
 
-  // Fetch Members
-  const fetchMembers = async () => {
+  // Fetch Members (Fast 100-per-page paginated roster safe for 50,000+ registrations)
+  const fetchMembers = async (targetPage = page) => {
     try {
       setLoading(true);
       const params = {
@@ -91,11 +118,15 @@ const AdminDashboard = ({ adminUser, onLogout }) => {
         profession,
         bloodGroup,
         status,
-        limit: 150
+        page: targetPage,
+        limit: PAGE_SIZE
       };
       const res = await api.get('/admin/members', { params });
       if (res.data && res.data.success) {
         setMembers(res.data.members || []);
+        setTotalMembersCount(res.data.total ?? (res.data.members?.length || 0));
+        setPage(res.data.page ?? targetPage);
+        setTotalPages(Math.max(1, res.data.totalPages || 1));
       }
     } catch (err) {
       console.error('Members fetch error:', err);
@@ -113,12 +144,12 @@ const AdminDashboard = ({ adminUser, onLogout }) => {
 
   useEffect(() => {
     fetchStats();
-    fetchMembers();
+    fetchMembers(1);
   }, [district, profession, bloodGroup, status]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    fetchMembers();
+    fetchMembers(1);
   };
 
   // Update member status (Active / Suspended / Rejected) & sync payment verification
@@ -182,41 +213,39 @@ const AdminDashboard = ({ adminUser, onLogout }) => {
   // Handle VIP Member Creation (Fixed Rs. 200 fee enforced on both registration forms)
   const handleVipSubmit = async (e) => {
     e.preventDefault();
-    if (!vipForm.fullName.trim() || !vipForm.gotra.trim() || !vipForm.phone.trim() || !vipForm.district) {
-      toast.error('ದಯವಿಟ್ಟು ಹೆಸರು, ಗೋತ್ರ, ದೂರವಾಣಿ ಮತ್ತು ಜಿಲ್ಲೆ ಭರ್ತಿ ಮಾಡಿ / Please fill Name, Gotra, Phone and District');
-      return;
-    }
-    if (!vipForm.photoFile && !vipForm.photoPreview) {
-      toast.error('ಪಾಸ್‌ಪೋರ್ಟ್ ಅಳತೆಯ ಭಾವಚಿತ್ರ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ / Please upload passport-size photograph');
-      return;
-    }
+    const fieldErrors = validateCommonMemberFields(vipForm);
     const cleanUtr = vipForm.utrNumber.trim().toUpperCase().replace(/\s+/g, '');
     if (!/^[A-Z0-9]{10,24}$/.test(cleanUtr)) {
-      toast.error(
-        'ದಯವಿಟ್ಟು ₹200 ಪಾವತಿಯ ಮಾನ್ಯ 12-ಅಂಕಿಯ UTR / ವಹಿವಾಟು ಸಂಖ್ಯೆಯನ್ನು ನಮೂದಿಸಿ / Please enter valid ₹200 UPI UTR / Reference ID'
-      );
-      return;
+      fieldErrors.utrNumber = 'ಮಾನ್ಯ 12-ಅಂಕಿಯ UPI UTR / Ref ಸಂಖ್ಯೆಯನ್ನು ನಮೂದಿಸಿ / Valid 12-digit UPI UTR required';
     }
     if (vipForm.aadhar && vipForm.aadhar.trim().length !== 12) {
-      toast.error('ಆಧಾರ್ ಸಂಖ್ಯೆ 12 ಅಂಕೆಗಳಿರಬೇಕು / Aadhar must be 12 digits');
+      fieldErrors.aadhar = 'ಆಧಾರ್ ಸಂಖ್ಯೆ 12 ಅಂಕೆಗಳಿರಬೇಕು / Aadhar must be 12 digits';
+    }
+    if (!vipForm.photoFile && !vipForm.photoPreview) {
+      fieldErrors.photo = 'ಪಾಸ್‌ಪೋರ್ಟ್ ಅಳತೆಯ ಭಾವಚಿತ್ರ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ / Passport-size photograph required';
+    }
+    setVipErrors(fieldErrors);
+
+    const errKeys = Object.keys(fieldErrors);
+    if (errKeys.length > 0) {
+      const firstKey = errKeys[0];
+      const target =
+        firstKey === 'photo'
+          ? vipFileInputRef.current
+          : document.getElementById(`vip_${firstKey}`) || document.getElementById(firstKey);
+      if (target?.focus) {
+        target.focus();
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      toast.error(fieldErrors[firstKey]);
       return;
     }
 
     try {
       setVipSubmitting(true);
       const submitData = new FormData();
-      submitData.append('fullName', vipForm.fullName);
-      submitData.append('fatherOrHusbandName', vipForm.fatherOrHusbandName);
-      submitData.append('dob', vipForm.dob);
-      submitData.append('gotra', vipForm.gotra.trim());
-      submitData.append('phone', vipForm.phone);
+      appendCommonMemberFormData(submitData, vipForm);
       if (vipForm.aadhar.trim()) submitData.append('aadharNumber', vipForm.aadhar.trim());
-      submitData.append('district', vipForm.district);
-      submitData.append('taluk', vipForm.taluk);
-      submitData.append('address', vipForm.address);
-      submitData.append('bloodGroup', vipForm.bloodGroup);
-      submitData.append('designation', vipForm.designation);
-      submitData.append('profession', vipForm.profession);
       submitData.append('feeAmount', String(PAYMENT_CONFIG.feeAmount));
       submitData.append('utrNumber', cleanUtr);
       submitData.append('paymentMethod', vipForm.paymentMethod);
@@ -233,19 +262,14 @@ const AdminDashboard = ({ adminUser, onLogout }) => {
         toast.success('ವಿಶೇಷ VIP ಸದಸ್ಯರನ್ನು ₹200 ಶುಲ್ಕದೊಂದಿಗೆ ಸೇರಿಸಲಾಗಿದೆ! / Special VIP Member added (₹200 Verified)!');
         setShowVipModal(false);
         setShowVipScanner(false);
+        setVipErrors({});
         setVipForm({
-          fullName: '',
-          fatherOrHusbandName: '',
-          dob: '',
-          gotra: '',
-          phone: '',
-          aadhar: '',
+          ...INITIAL_COMMON_MEMBER_FIELDS,
           district: 'Bengaluru Urban',
-          taluk: '',
-          address: '',
-          bloodGroup: 'O+',
+          blood: '',
           designation: 'Senior VIP Member / ವಿಶೇಷ ಗೌರವ ಸದಸ್ಯರು',
           profession: 'Both',
+          aadhar: '',
           utrNumber: '',
           paymentMethod: 'UPI',
           photoFile: null,
@@ -330,7 +354,7 @@ const AdminDashboard = ({ adminUser, onLogout }) => {
         <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end flex-wrap">
           <div className="text-right">
             <p className="text-xs font-semibold text-amber-200">
-              {adminUser?.email || 'admin@aktapa.org'}
+              {adminUser?.username || adminUser?.email || 'Super Admin'}
             </p>
             <div className="flex items-center gap-1.5 text-[11px] text-amber-300/80 font-mono justify-end">
               <Clock className="w-3 h-3 text-gold-400" />
@@ -534,13 +558,15 @@ const AdminDashboard = ({ adminUser, onLogout }) => {
 
       {/* 4. MASTER MEMBER ROSTER TABLE */}
       <div className="bg-white rounded-2xl border-2 border-gold-300 shadow-xl overflow-hidden mb-8">
-        <div className="p-4 bg-maroon-900 text-gold-200 flex items-center justify-between border-b border-gold-500">
+        <div className="p-4 bg-maroon-900 text-gold-200 flex items-center justify-between flex-wrap gap-2 border-b border-gold-500">
           <h3 className="font-kannada font-bold text-sm sm:text-base flex items-center gap-2">
-            <span>ಸದಸ್ಯರ ಅಧಿಕೃತ ವಿವರಗಳ ಪಟ್ಟಿ ({members.length})</span>
+            <span>ಸದಸ್ಯರ ಅಧಿಕೃತ ವಿವರಗಳ ಪಟ್ಟಿ ({totalMembersCount})</span>
             <span className="text-xs font-normal text-gold-300">/ Master Member Roster</span>
           </h3>
           <span className="text-xs text-amber-200 font-mono">
-            Statewide Verified Registry
+            {totalPages > 1
+              ? `Showing ${members.length} on Page ${page} of ${totalPages}`
+              : 'Statewide Verified Registry'}
           </span>
         </div>
 
@@ -727,6 +753,32 @@ const AdminDashboard = ({ adminUser, onLogout }) => {
             </table>
           </div>
         )}
+
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between gap-3 px-4 py-3 bg-sand-100 border-t border-gold-300 text-xs">
+            <span className="font-semibold text-slate-700 font-kannada">
+              ಪುಟ {page} / {totalPages} (ಒಟ್ಟು {totalMembersCount} ಸದಸ್ಯರು / Page {page} of {totalPages})
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={page <= 1 || loading}
+                onClick={() => fetchMembers(page - 1)}
+                className="px-3 py-1.5 rounded-lg bg-white hover:bg-gold-100 text-maroon-900 font-bold border border-gold-400 disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
+              >
+                ← Prev
+              </button>
+              <button
+                type="button"
+                disabled={page >= totalPages || loading}
+                onClick={() => fetchMembers(page + 1)}
+                className="px-3 py-1.5 rounded-lg bg-maroon-800 hover:bg-maroon-900 text-gold-200 font-bold disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
+              >
+                Next →
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* MODAL 1: VIEW DETAILS MODAL */}
@@ -786,26 +838,104 @@ const AdminDashboard = ({ adminUser, onLogout }) => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   <div className="bg-sand-50 p-2 rounded-lg border border-gold-200">
-                    <p className="text-slate-500">ಜಿಲ್ಲೆ & ತಾಲೂಕು / District</p>
-                    <p className="font-semibold text-slate-900">{selectedMemberDetails.district}, {selectedMemberDetails.taluk || ''}</p>
+                    <p className="text-slate-500">ಜಿಲ್ಲೆ &amp; ತಾಲೂಕು / District</p>
+                    <p className="font-semibold text-slate-900">
+                      {selectedMemberDetails.district}, {selectedMemberDetails.taluk || ''}{' '}
+                      {selectedMemberDetails.pincode ? `(${selectedMemberDetails.pincode})` : ''}
+                    </p>
+                  </div>
+                  <div className="bg-sand-50 p-2 rounded-lg border border-gold-200">
+                    <p className="text-slate-500">ಲಿಂಗ &amp; ವಯಸ್ಸು / Gender &amp; Age</p>
+                    <p className="font-semibold text-slate-900">
+                      {selectedMemberDetails.gender || '—'}
+                      {selectedMemberDetails.age !== null && selectedMemberDetails.age !== undefined
+                        ? ` · ${selectedMemberDetails.age} yrs`
+                        : ''}
+                    </p>
                   </div>
                   <div className="bg-sand-50 p-2 rounded-lg border border-gold-200">
                     <p className="text-slate-500">ರಕ್ತದ ಗುಂಪು / Blood</p>
-                    <p className="font-bold text-maroon-900">{selectedMemberDetails.bloodGroup}</p>
+                    <p className="font-bold text-maroon-900">{selectedMemberDetails.bloodGroup || '—'}</p>
                   </div>
                 </div>
 
-                {selectedMemberDetails.gotra && (
-                  <div className="bg-sand-50 p-2 rounded-lg border border-gold-200">
-                    <p className="text-slate-500">ಗೋತ್ರ / Gotra</p>
-                    <p className="font-kannada font-bold text-slate-900">{selectedMemberDetails.gotra}</p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {selectedMemberDetails.gotra && (
+                    <div className="bg-sand-50 p-2 rounded-lg border border-gold-200">
+                      <p className="text-slate-500">ಗೋತ್ರ / Gotra</p>
+                      <p className="font-kannada font-bold text-slate-900">{selectedMemberDetails.gotra}</p>
+                    </div>
+                  )}
+                  {selectedMemberDetails.nakshatra && (
+                    <div className="bg-sand-50 p-2 rounded-lg border border-gold-200">
+                      <p className="text-slate-500">ನಕ್ಷತ್ರ / Star</p>
+                      <p className="font-kannada font-semibold text-slate-900">{selectedMemberDetails.nakshatra}</p>
+                    </div>
+                  )}
+                  {selectedMemberDetails.rashi && (
+                    <div className="bg-sand-50 p-2 rounded-lg border border-gold-200">
+                      <p className="text-slate-500">ರಾಶಿ / Zodiac</p>
+                      <p className="font-kannada font-semibold text-slate-900">{selectedMemberDetails.rashi}</p>
+                    </div>
+                  )}
+                  {selectedMemberDetails.veda && (
+                    <div className="bg-sand-50 p-2 rounded-lg border border-gold-200">
+                      <p className="text-slate-500">ವೇದ / Veda</p>
+                      <p className="font-kannada font-semibold text-slate-900">{selectedMemberDetails.veda}</p>
+                    </div>
+                  )}
+                  {selectedMemberDetails.sutra && (
+                    <div className="bg-sand-50 p-2 rounded-lg border border-gold-200">
+                      <p className="text-slate-500">ಸೂತ್ರ / Sutra</p>
+                      <p className="font-kannada font-semibold text-slate-900">{selectedMemberDetails.sutra}</p>
+                    </div>
+                  )}
+                  {selectedMemberDetails.subSect && (
+                    <div className="bg-sand-50 p-2 rounded-lg border border-gold-200">
+                      <p className="text-slate-500">ಉಪಪಂಗಡ / Sub-sect</p>
+                      <p className="font-kannada font-semibold text-slate-900">{selectedMemberDetails.subSect}</p>
+                    </div>
+                  )}
+                </div>
+
+                {(selectedMemberDetails.educationalQualification ||
+                  selectedMemberDetails.jobDetails ||
+                  selectedMemberDetails.annualIncome ||
+                  selectedMemberDetails.email) && (
+                  <div className="grid grid-cols-2 gap-2">
+                    {selectedMemberDetails.educationalQualification && (
+                      <div className="bg-sand-50 p-2 rounded-lg border border-gold-200">
+                        <p className="text-slate-500">ವಿದ್ಯಾರ್ಹತೆ / Traditional Education</p>
+                        <p className="font-kannada font-semibold text-slate-900">
+                          {selectedMemberDetails.educationalQualification}
+                        </p>
+                      </div>
+                    )}
+                    {selectedMemberDetails.jobDetails && (
+                      <div className="bg-sand-50 p-2 rounded-lg border border-gold-200">
+                        <p className="text-slate-500">ಉದ್ಯೋಗ / Job ({selectedMemberDetails.experienceYears ?? 0} yrs)</p>
+                        <p className="font-kannada font-semibold text-slate-900">{selectedMemberDetails.jobDetails}</p>
+                      </div>
+                    )}
+                    {selectedMemberDetails.annualIncome && (
+                      <div className="bg-sand-50 p-2 rounded-lg border border-gold-200">
+                        <p className="text-slate-500">ವಾರ್ಷಿಕ ಆದಾಯ / Annual Income</p>
+                        <p className="font-semibold text-slate-900">{selectedMemberDetails.annualIncome}</p>
+                      </div>
+                    )}
+                    {selectedMemberDetails.email && (
+                      <div className="bg-sand-50 p-2 rounded-lg border border-gold-200">
+                        <p className="text-slate-500">ಇಮೇಲ್ / Email</p>
+                        <p className="font-mono text-slate-900 truncate">{selectedMemberDetails.email}</p>
+                      </div>
+                    )}
                   </div>
                 )}
 
                 <div className="bg-sand-50 p-2 rounded-lg border border-gold-200">
-                  <p className="text-slate-500">ವಿಳಾಸ / Address</p>
+                  <p className="text-slate-500">ವಿಳಾಸ (ಆಧಾರ್ ಪ್ರಕಾರ) / Address (As per Aadhaar)</p>
                   <p className="text-slate-800">{selectedMemberDetails.address || '—'}</p>
                 </div>
 
@@ -895,7 +1025,7 @@ const AdminDashboard = ({ adminUser, onLogout }) => {
       {/* MODAL 3: ADD SPECIAL / VIP MEMBER MODAL */}
       {showVipModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 relative max-h-[90vh] overflow-y-auto border-2 border-gold-500 shadow-2xl">
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 relative max-h-[90vh] overflow-y-auto border-2 border-gold-500 shadow-2xl">
             <button
               onClick={() => setShowVipModal(false)}
               className="absolute top-4 right-4 p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
@@ -947,142 +1077,27 @@ const AdminDashboard = ({ adminUser, onLogout }) => {
               )}
             </div>
 
-            <form onSubmit={handleVipSubmit} className="space-y-3.5 text-xs">
-              <div>
-                <label className="block font-bold text-slate-800 font-kannada mb-1">
-                  ಪೂರ್ಣ ಹೆಸರು / Full Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={vipForm.fullName}
-                  onChange={(e) => setVipForm({ ...vipForm, fullName: e.target.value })}
-                  placeholder="e.g. ಶ್ರೀ ರಾಮಚಂದ್ರ ಭಟ್ / Sri Ramachandra Bhat"
-                  className="w-full p-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-gold-500 outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-800 font-kannada mb-1">
-                    ಆ/ತಂ ಹೆಸರು / Father or Husband
-                  </label>
-                  <input
-                    type="text"
-                    value={vipForm.fatherOrHusbandName}
-                    onChange={(e) => setVipForm({ ...vipForm, fatherOrHusbandName: e.target.value })}
-                    placeholder="Father / Husband Name"
-                    className="w-full p-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-gold-500 outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-800 font-kannada mb-1">
-                    ದೂರವಾಣಿ / Mobile Number *
-                  </label>
-                  <input
-                    type="tel"
-                    required
-                    maxLength={10}
-                    value={vipForm.phone}
-                    onChange={(e) => setVipForm({ ...vipForm, phone: e.target.value.replace(/\D/g, '') })}
-                    placeholder="10-digit Phone"
-                    className="w-full p-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-gold-500 outline-none"
-                  />
-                </div>
-              </div>
+            <form noValidate onSubmit={handleVipSubmit} className="space-y-4 text-xs">
+              <MemberDetailsFields
+                idPrefix="vip"
+                values={vipForm}
+                errors={vipErrors}
+                onChange={handleVipFieldChange}
+                onNumericChange={handleVipNumericChange}
+                onDobChange={handleVipDobChange}
+                onGotraChange={(val) => handleVipFieldChange('gotra', val)}
+                designationReadOnly={false}
+                compact
+              />
 
               <div>
-                <label className="block font-bold text-slate-800 font-kannada mb-1">
-                  ಜನ್ಮ ದಿನಾಂಕ / Date of Birth
-                </label>
-                <input
-                  type="date"
-                  value={vipForm.dob}
-                  onChange={(e) => setVipForm({ ...vipForm, dob: e.target.value })}
-                  className="w-full p-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-gold-500 outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-800 font-kannada mb-1">
-                  ಗೋತ್ರ / Gotra *
-                </label>
-                <GotraSelect
-                  id="vip-gotra"
-                  value={vipForm.gotra}
-                  required
-                  onChange={(val) => setVipForm({ ...vipForm, gotra: val })}
-                  inputClassName="w-full p-2.5 pr-16 rounded-lg border border-slate-300 focus:ring-2 focus:ring-gold-500 outline-none font-kannada text-xs bg-white"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-800 font-kannada mb-1">
-                    ಜಿಲ್ಲೆ / District *
-                  </label>
-                  <select
-                    value={vipForm.district}
-                    onChange={(e) => setVipForm({ ...vipForm, district: e.target.value })}
-                    className="w-full p-2.5 rounded-lg border border-slate-300 bg-white"
-                  >
-                    {KARNATAKA_DISTRICTS.map((d) => (
-                      <option key={d.id} value={d.en}>{d.kn} ({d.en})</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-800 font-kannada mb-1">
-                    ತಾಲೂಕು / Taluk
-                  </label>
-                  <input
-                    type="text"
-                    value={vipForm.taluk}
-                    onChange={(e) => setVipForm({ ...vipForm, taluk: e.target.value })}
-                    placeholder="Taluk name"
-                    className="w-full p-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-gold-500 outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-800 font-kannada mb-1">
-                    ಹುದ್ದೆ / VIP Designation
-                  </label>
-                  <input
-                    type="text"
-                    value={vipForm.designation}
-                    onChange={(e) => setVipForm({ ...vipForm, designation: e.target.value })}
-                    className="w-full p-2.5 rounded-lg border border-slate-300 bg-slate-50"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-800 font-kannada mb-1">
-                    ರಕ್ತದ ಗುಂಪು / Blood Group
-                  </label>
-                  <select
-                    value={vipForm.bloodGroup}
-                    onChange={(e) => setVipForm({ ...vipForm, bloodGroup: e.target.value })}
-                    className="w-full p-2.5 rounded-lg border border-slate-300 bg-white"
-                  >
-                    {BLOOD_GROUPS.map((bg) => (
-                      <option key={bg} value={bg}>{bg}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-800 font-kannada mb-1">
+                <label className="block font-bold text-slate-800 font-kannada mb-1" htmlFor="vip_photo">
                   ಪಾಸ್‌ಪೋರ್ಟ್ ಅಳತೆಯ ಫೋಟೋ / Passport Size Photo (Max 2MB) *
                 </label>
                 <div className="flex items-center gap-3">
                   <input
                     ref={vipFileInputRef}
+                    id="vip_photo"
                     type="file"
                     accept="image/*"
                     required
@@ -1097,56 +1112,43 @@ const AdminDashboard = ({ adminUser, onLogout }) => {
                     />
                   )}
                 </div>
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-800 font-kannada mb-1">
-                  ವಿಳಾಸ / Address
-                </label>
-                <textarea
-                  rows={2}
-                  value={vipForm.address}
-                  onChange={(e) => setVipForm({ ...vipForm, address: e.target.value })}
-                  placeholder="Address details..."
-                  className="w-full p-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-gold-500 outline-none"
-                />
+                {vipErrors.photo && <span className="text-[11px] text-red-600">{vipErrors.photo}</span>}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-sand-50 p-3 rounded-xl border border-gold-300">
                 <div>
-                  <label className="block font-bold text-maroon-900 font-kannada mb-1">
+                  <label className="block font-bold text-maroon-900 font-kannada mb-1" htmlFor="vip_utrNumber">
                     ₹200 UPI UTR / Ref ಸಂಖ್ಯೆ *
                   </label>
                   <input
+                    id="vip_utrNumber"
                     type="text"
                     required
                     minLength={10}
                     maxLength={24}
                     value={vipForm.utrNumber}
                     onChange={(e) =>
-                      setVipForm({
-                        ...vipForm,
-                        utrNumber: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')
-                      })
+                      handleVipFieldChange('utrNumber', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
                     }
                     placeholder="e.g. 412345678901"
                     className="w-full p-2.5 rounded-lg border border-slate-300 bg-white font-mono font-bold focus:ring-2 focus:ring-gold-500 outline-none"
                   />
+                  {vipErrors.utrNumber && <span className="text-[11px] text-red-600">{vipErrors.utrNumber}</span>}
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-800 font-kannada mb-1">
+                  <label className="block font-bold text-slate-800 font-kannada mb-1" htmlFor="vip_aadhar">
                     ಆಧಾರ್ ಸಂಖ್ಯೆ / Aadhar (Optional, 12 digits)
                   </label>
                   <input
+                    id="vip_aadhar"
                     type="text"
                     maxLength={12}
                     value={vipForm.aadhar}
-                    onChange={(e) =>
-                      setVipForm({ ...vipForm, aadhar: e.target.value.replace(/\D/g, '').slice(0, 12) })
-                    }
+                    onChange={(e) => handleVipNumericChange('aadhar', e.target.value, 12)}
                     placeholder="12-digit Aadhar (optional)"
                     className="w-full p-2.5 rounded-lg border border-slate-300 bg-white font-mono focus:ring-2 focus:ring-gold-500 outline-none"
                   />
+                  {vipErrors.aadhar && <span className="text-[11px] text-red-600">{vipErrors.aadhar}</span>}
                 </div>
               </div>
 

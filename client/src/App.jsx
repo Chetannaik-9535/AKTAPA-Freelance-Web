@@ -87,13 +87,18 @@ function App() {
     window.scrollTo({ top: 100, behavior: 'smooth' });
   };
 
-  // Handler when member finishes Rs. 200 payment & submits UTR reference
+  // Handler when Razorpay payment is cryptographically verified & Digital ID Card is issued
   const handleRegistrationSuccess = (newMember) => {
     setRegisteredMember(newMember);
     setCheckoutSession(null);
     handleTabChange('idcard');
     window.scrollTo({ top: 100, behavior: 'smooth' });
-    toast.success('₹200 ಪಾವತಿ ವಿವರ ಸಲ್ಲಿಸಲಾಗಿದೆ! ಆಡಳಿತ ಪರಿಶೀಲನೆಯ ನಂತರ ಡಿಜಿಟಲ್ ಐಡಿ ಕಾರ್ಡ್ ಸಕ್ರಿಯಗೊಳ್ಳುತ್ತದೆ / Payment submitted! ID Card unlocks once verified by Admin.');
+    const isVerified = newMember?.status === 'active' || newMember?.paymentStatus === 'verified';
+    toast.success(
+      isVerified
+        ? '₹200 ಪಾವತಿ ಯಶಸ್ವಿಯಾಗಿದೆ! ನಿಮ್ಮ ಅಧಿಕೃತ ಡಿಜಿಟಲ್ ಐಡಿ ಕಾರ್ಡ್ ಸಿದ್ಧವಾಗಿದೆ / ₹200 payment successful! Your Digital ID Card is ready.'
+        : '₹200 ಪಾವತಿ ವಿವರ ಸಲ್ಲಿಸಲಾಗಿದೆ / Payment submitted!'
+    );
   };
 
   const handleAdminLoginSuccess = (user) => {

@@ -95,6 +95,16 @@ class LocalMemberStore {
     );
   }
 
+  async findByRazorpayPaymentId(paymentId) {
+    const clean = String(paymentId || '').trim();
+    if (!clean) return null;
+    return (
+      this.members.find(
+        (m) => m.razorpayPaymentId === clean || m.utrNumber === clean.toUpperCase()
+      ) || null
+    );
+  }
+
   async findById(id) {
     return this.members.find(m => m._id === id || m.id === id) || null;
   }

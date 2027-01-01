@@ -1,53 +1,73 @@
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import Member from '../models/Member.js';
 import { isUsingLocalStore, localStore } from '../config/db.js';
-import { generateMembershipId } from '../utils/idGenerator.js';
+import { resolveNextMembershipId } from '../utils/idGenerator.js';
 import {
   MEMBERSHIP_FEE_INR,
   ASSOCIATION_UPI,
   normalizeAndValidateUtr
 } from '../utils/paymentConfig.js';
 
+const safeStringEquals = (a, b) => {
+  const hashA = crypto.createHash('sha256').update(String(a ?? ''), 'utf8').digest();
+  const hashB = crypto.createHash('sha256').update(String(b ?? ''), 'utf8').digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+};
+
 /**
- * Admin Login
+ * Admin Login (Strict Username & Password only)
  * POST /api/admin/login
  */
 export const loginAdmin = async (req, res) => {
   try {
-    const { email, password } = req.body;
-    const inputEmail = (email || '').trim().toLowerCase();
-    const validEmails = [
-      (process.env.ADMIN_EMAIL || 'admin@akapbks.com').toLowerCase(),
-      'admin@akapbks.com',
-      'admin@aktapa.org',
-      'aktapa.office@gmail.com',
-      'akapbks.office@gmail.com'
-    ];
-    const validPasswords = [
-      process.env.ADMIN_PASSWORD || 'akapbks@2026',
-      'akapbks@2026',
-      'aktapa@2026'
-    ];
+    const { username, email, password } = req.body;
+    const inputUsername = String(username ?? email ?? '').trim();
+    const inputPassword = String(password ?? '');
 
-    if (!email || !password) {
+    const expectedUsername = (process.env.ADMIN_USERNAME || '').trim();
+    const expectedPassword = process.env.ADMIN_PASSWORD || '';
+
+    if (!expectedUsername || !expectedPassword) {
+      return res.status(503).json({
+        success: false,
+        message: 'ಸರ್ವರ್ ನಿರ್ವಾಹಕ ಸೆಟ್ಟಿಂಗ್‌ಗಳು ಅಪೂರ್ಣವಾಗಿವೆ / Server admin credentials are not configured.'
+      });
+    }
+
+    if (!inputUsername || !inputPassword) {
       return res.status(400).json({
         success: false,
-        message: 'ಇಮೇಲ್ ಮತ್ತು ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ / Please provide email and password.'
+        message: 'ಬಳಕೆದಾರರ ಹೆಸರು ಮತ್ತು ಪಾಸ್‌ವರ್ಡ್ ನಮೂದಿಸಿ / Please enter username and password.'
       });
     }
 
-    if (!validEmails.includes(inputEmail) || !validPasswords.includes(password)) {
+    const userMatch = safeStringEquals(inputUsername, expectedUsername);
+    const passMatch = safeStringEquals(inputPassword, expectedPassword);
+
+    if (!userMatch || !passMatch) {
       return res.status(401).json({
         success: false,
-        message: 'ತಪ್ಪು ಇಮೇಲ್ ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ / Invalid email or password.'
+        message: 'ತಪ್ಪು ಬಳಕೆದಾರರ ಹೆಸರು ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ / Invalid username or password.'
       });
     }
 
-    const adminEmail = inputEmail;
-    const secret = process.env.JWT_SECRET || 'akapbks_secure_jwt_secret_2026_karnataka_archaka_purohit';
+    const secret =
+      process.env.JWT_SECRET ||
+      (process.env.NODE_ENV === 'production'
+        ? ''
+        : 'aktapa_secure_jwt_secret_2026_karnataka_archaka_purohit');
+
+    if (!secret) {
+      return res.status(503).json({
+        success: false,
+        message: 'ಸರ್ವರ್ JWT ಸುರಕ್ಷತಾ ಕೀ ಕಾನ್ಫಿಗರ್ ಆಗಿಲ್ಲ / Server JWT secret is not configured.'
+      });
+    }
     const token = jwt.sign(
       {
-        email: adminEmail,
+        username: expectedUsername,
+        email: expectedUsername,
         role: 'superadmin',
         org: 'AKAPBKS'
       },
@@ -60,7 +80,8 @@ export const loginAdmin = async (req, res) => {
       message: 'ಲಾಗಿನ್ ಯಶಸ್ವಿಯಾಗಿದೆ / Login successful!',
       token,
       admin: {
-        email: adminEmail,
+        username: expectedUsername,
+        email: expectedUsername,
         role: 'SuperAdmin',
         name: 'ಸಂಘದ ಪ್ರಧಾನ ನಿರ್ವಾಹಕರು / State Administrator'
       }
@@ -91,6 +112,9 @@ export const getMembers = async (req, res) => {
       limit = 50
     } = req.query;
 
+    const fetchAll = String(limit).toLowerCase() === 'all';
+    const numericLimit = fetchAll ? 0 : Math.max(1, Number(limit) || 50);
+
     let members = [];
     let total = 0;
 
@@ -104,8 +128,12 @@ export const getMembers = async (req, res) => {
       });
       const list = allFiltered.toArray();
       total = list.length;
-      const skip = (Number(page) - 1) * Number(limit);
-      members = list.slice(skip, skip + Number(limit));
+      if (fetchAll) {
+        members = list;
+      } else {
+        const skip = (Number(page) - 1) * numericLimit;
+        members = list.slice(skip, skip + numericLimit);
+      }
     } else {
       try {
         const query = {};
@@ -136,10 +164,11 @@ export const getMembers = async (req, res) => {
         }
 
         total = await Member.countDocuments(query);
-        members = await Member.find(query)
-          .sort({ createdAt: -1 })
-          .skip((Number(page) - 1) * Number(limit))
-          .limit(Number(limit));
+        const mongoQuery = Member.find(query).sort({ createdAt: -1 }).lean();
+        if (!fetchAll) {
+          mongoQuery.skip((Number(page) - 1) * numericLimit).limit(numericLimit);
+        }
+        members = await mongoQuery;
       } catch (err) {
         // Fallback to local store
         const allFiltered = await localStore.find({
@@ -151,17 +180,21 @@ export const getMembers = async (req, res) => {
         });
         const list = allFiltered.toArray();
         total = list.length;
-        const skip = (Number(page) - 1) * Number(limit);
-        members = list.slice(skip, skip + Number(limit));
+        if (fetchAll) {
+          members = list;
+        } else {
+          const skip = (Number(page) - 1) * numericLimit;
+          members = list.slice(skip, skip + numericLimit);
+        }
       }
     }
 
     return res.status(200).json({
       success: true,
       total,
-      page: Number(page),
-      limit: Number(limit),
-      totalPages: Math.ceil(total / Number(limit)),
+      page: fetchAll ? 1 : Number(page),
+      limit: fetchAll ? total : numericLimit,
+      totalPages: fetchAll ? 1 : Math.ceil(total / numericLimit),
       members
     });
   } catch (error) {
@@ -282,11 +315,20 @@ export const exportMembersCsv = async (req, res) => {
       'ಪೂರ್ಣ ಹೆಸರು / Full Name',
       'ತಂದೆ/ಪತಿಯ ಹೆಸರು / Father or Husband Name',
       'ಹುಟ್ಟಿದ ದಿನಾಂಕ / DOB',
+      'ವಯಸ್ಸು / Age',
       'ಗೋತ್ರ / Gotra',
+      'ನಕ್ಷತ್ರ / Star',
+      'ರಾಶಿ / Zodiac Sign',
+      'ವೇದ-ಶಾಖೆ / Veda',
+      'ಸೂತ್ರ / Sutra',
+      'ಉಪಪಂಗಡ-ಮತ / Sub-sect',
       'ಲಿಂಗ / Gender',
       'ರಕ್ತದ ಗುಂಪು / Blood Group',
       'ವೃತ್ತಿ / Profession',
-      'ಅನುಭವ (ವರ್ಷಗಳು) / Experience (Yrs)',
+      'ಉದ್ಯೋಗದ ವಿವರ / Job Details',
+      'ವಿದ್ಯಾರ್ಹತೆ / Traditional Education',
+      'ಕೆಲಸದ ಅನುಭವ (ವರ್ಷಗಳು) / Work Experience',
+      'ವಾರ್ಷಿಕ ಆದಾಯ / Annual Income',
       'ಸಂಪ್ರದಾಯ / Tradition',
       'ಮೊಬೈಲ್ / Mobile Phone',
       'ಪರ್ಯಾಯ ಮೊಬೈಲ್ / Alt Phone',
@@ -316,11 +358,20 @@ export const exportMembersCsv = async (req, res) => {
       escapeCsv(m.fullName),
       escapeCsv(m.fatherOrHusbandName),
       escapeCsv(m.dob ? new Date(m.dob).toISOString().split('T')[0] : ''),
+      escapeCsv(m.age ?? ''),
       escapeCsv(m.gotra || ''),
+      escapeCsv(m.nakshatra || ''),
+      escapeCsv(m.rashi || ''),
+      escapeCsv(m.veda || ''),
+      escapeCsv(m.sutra || ''),
+      escapeCsv(m.subSect || ''),
       escapeCsv(m.gender),
       escapeCsv(m.bloodGroup),
       escapeCsv(m.profession),
-      escapeCsv(m.experienceYears),
+      escapeCsv(m.jobDetails || ''),
+      escapeCsv(m.educationalQualification || ''),
+      escapeCsv(m.experienceYears ?? 0),
+      escapeCsv(m.annualIncome || ''),
       escapeCsv(m.tradition || 'Trimathastha'),
       escapeCsv(m.phone),
       escapeCsv(m.altPhone || ''),
@@ -359,17 +410,44 @@ export const exportMembersCsv = async (req, res) => {
  */
 export const getStats = async (req, res) => {
   try {
-    let allMembers = [];
-    if (isUsingLocalStore) {
-      allMembers = localStore.getAll();
-    } else {
+    if (!isUsingLocalStore) {
       try {
-        allMembers = await Member.find({});
-      } catch (err) {
-        allMembers = localStore.getAll();
+        const [agg] = await Member.aggregate([
+          {
+            $facet: {
+              total: [{ $count: 'count' }],
+              byStatus: [{ $group: { _id: '$status', count: { $sum: 1 } } }],
+              byProfession: [{ $group: { _id: '$profession', count: { $sum: 1 } } }],
+              byDistrict: [{ $group: { _id: { $ifNull: ['$district', 'Other'] }, count: { $sum: 1 } } }]
+            }
+          }
+        ]);
+
+        const statusMap = Object.fromEntries((agg?.byStatus || []).map((x) => [x._id, x.count]));
+        const profMap = Object.fromEntries((agg?.byProfession || []).map((x) => [x._id, x.count]));
+        const districtCounts = Object.fromEntries((agg?.byDistrict || []).map((x) => [x._id || 'Other', x.count]));
+
+        return res.status(200).json({
+          success: true,
+          stats: {
+            total: agg?.total?.[0]?.count || 0,
+            active: statusMap.active || 0,
+            pending: statusMap.pending || 0,
+            suspended: statusMap.suspended || 0,
+            professions: {
+              purohit: profMap.Purohit || 0,
+              cook: profMap.Cook || 0,
+              both: profMap.Both || 0
+            },
+            districtCounts
+          }
+        });
+      } catch (aggErr) {
+        console.warn('Mongo stats aggregation failed, falling back:', aggErr.message);
       }
     }
 
+    const allMembers = localStore.getAll();
     const total = allMembers.length;
     const active = allMembers.filter(m => m.status === 'active').length;
     const pending = allMembers.filter(m => m.status === 'pending').length;
@@ -470,14 +548,27 @@ export const createVipMember = async (req, res) => {
       fullName,
       fatherOrHusbandName = '-',
       dob,
+      age,
       gotra,
+      nakshatra = '',
+      rashi = '',
+      veda = '',
+      sutra = '',
+      subSect = '',
+      gender = 'Male',
       phone,
+      email = '',
       district,
       taluk = '',
+      pincode = '',
       address = '',
       bloodGroup = 'O+',
       designation = 'VIP Member / ವಿಶೇಷ ಸದಸ್ಯರು',
       profession = 'Both',
+      jobDetails = '',
+      educationalQualification = '',
+      annualIncome = '',
+      experienceYears = 0,
       tradition = 'Traditional',
       specialization = 'Senior Scholar',
       photoUrl: bodyPhotoUrl = '',
@@ -564,36 +655,56 @@ export const createVipMember = async (req, res) => {
       }
     }
 
-    let count = 0;
-    if (isUsingLocalStore) {
-      count = await localStore.countDocuments({});
-    } else {
-      try {
-        count = await Member.countDocuments({});
-      } catch (err) {
-        count = await localStore.countDocuments({});
-      }
-    }
+    const membershipId = await resolveNextMembershipId({
+      district,
+      isUsingLocalStore,
+      localStore,
+      Member,
+      orgPrefix: 'AKTAPA'
+    });
 
-    const membershipId = generateMembershipId(district, count + 1, 'AKTAPA');
+    const parsedAge =
+      age !== undefined && age !== null && String(age).trim() !== '' && Number.isFinite(Number(age))
+        ? Math.max(0, Math.min(120, Math.floor(Number(age))))
+        : null;
+    const parsedExp =
+      experienceYears !== undefined &&
+      experienceYears !== null &&
+      String(experienceYears).trim() !== '' &&
+      Number.isFinite(Number(experienceYears))
+        ? Math.max(0, Number(experienceYears))
+        : 0;
+    const cleanPincode = String(pincode || '').replace(/\D/g, '').slice(0, 6);
 
     const memberDoc = {
       membershipId,
       fullName: fullName.trim(),
       fatherOrHusbandName: fatherOrHusbandName.trim(),
       dob: dob ? new Date(dob).toISOString() : new Date().toISOString(),
+      age: parsedAge,
       gotra: gotra.trim(),
-      gender: 'Male',
+      nakshatra: String(nakshatra || '').trim(),
+      rashi: String(rashi || '').trim(),
+      veda: String(veda || '').trim(),
+      sutra: String(sutra || '').trim(),
+      subSect: String(subSect || '').trim(),
+      gender: String(gender || 'Male').trim(),
       phone: phone.trim(),
+      email: String(email || '').trim(),
       district,
       taluk,
+      pincode: cleanPincode,
       address,
       bloodGroup,
       designation,
       registrationType: 'main_leader',
       profession,
-      tradition,
-      specialization,
+      jobDetails: String(jobDetails || '').trim(),
+      educationalQualification: String(educationalQualification || '').trim(),
+      annualIncome: String(annualIncome || '').trim(),
+      experienceYears: parsedExp,
+      tradition: String(subSect || tradition || 'Traditional').trim(),
+      specialization: String(specialization || jobDetails || 'Senior Scholar').trim(),
       photoUrl,
       ...(cleanAadhar.length === 12 ? { aadharNumber: cleanAadhar, aadharLast4: cleanAadhar.slice(-4) } : {}),
       paymentAmount: MEMBERSHIP_FEE_INR,

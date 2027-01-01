@@ -1,18 +1,15 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { QRCodeCanvas } from 'qrcode.react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   ShieldCheck,
   Lock,
   Smartphone,
-  Copy,
-  Check,
-  CheckCircle2,
+  QrCode,
   ArrowLeft,
   Loader2,
-  Upload,
   AlertCircle,
   Clock,
-  Landmark
+  RotateCcw,
+  CreditCard
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PAYMENT_CONFIG } from '../constants/translations';
@@ -25,61 +22,75 @@ import {
 } from './SacredCardDecor';
 import api, { getFullPhotoUrl } from '../services/api';
 
-const PAYMENT_APPS = [
-  {
-    id: 'GPAY',
-    label: 'Google Pay (₹200)',
-    subtitle: 'Instant GPay UPI',
-    key: 'gpay',
-    accent: 'border-blue-500/60 bg-blue-50/90 hover:bg-blue-100 text-blue-950'
-  },
-  {
-    id: 'PHONEPE',
-    label: 'PhonePe (₹200)',
-    subtitle: 'Instant PhonePe UPI',
-    key: 'phonepe',
-    accent: 'border-purple-500/60 bg-purple-50/90 hover:bg-purple-100 text-purple-950'
-  },
-  {
-    id: 'PAYTM',
-    label: 'Paytm (₹200)',
-    subtitle: 'Instant Paytm UPI',
-    key: 'paytm',
-    accent: 'border-sky-500/60 bg-sky-50/90 hover:bg-sky-100 text-sky-950'
-  },
-  {
-    id: 'NETBANKING',
-    label: 'All UPI & Bank Apps (₹200)',
-    subtitle: 'BHIM · KBL · SBI · HDFC · Any Bank',
-    key: 'upi',
-    accent: 'border-amber-500/70 bg-amber-50/90 hover:bg-amber-100 text-maroon-950'
+const RAZORPAY_SCRIPT_SRC = 'https://checkout.razorpay.com/v1/checkout.js';
+
+let razorpayScriptPromise = null;
+const loadRazorpayCheckoutScript = () => {
+  if (typeof window !== 'undefined' && typeof window.Razorpay === 'function') {
+    return Promise.resolve(true);
   }
+  if (razorpayScriptPromise) return razorpayScriptPromise;
+
+  razorpayScriptPromise = new Promise((resolve) => {
+    const existing = document.querySelector(`script[src="${RAZORPAY_SCRIPT_SRC}"]`);
+    if (existing) {
+      existing.addEventListener('load', () => resolve(typeof window.Razorpay === 'function'), { once: true });
+      existing.addEventListener('error', () => {
+        razorpayScriptPromise = null;
+        resolve(false);
+      }, { once: true });
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = RAZORPAY_SCRIPT_SRC;
+    script.async = true;
+    script.onload = () => resolve(typeof window.Razorpay === 'function');
+    script.onerror = () => {
+      razorpayScriptPromise = null;
+      resolve(false);
+    };
+    document.body.appendChild(script);
+  });
+
+  return razorpayScriptPromise;
+};
+
+const POPULAR_INDIAN_APPS = [
+  'Google Pay',
+  'Paytm',
+  'PhonePe',
+  'BHIM UPI',
+  'CRED / Amazon Pay',
+  'All Bank UPI Apps & QR'
 ];
 
 const PaymentCheckout = ({ checkoutSession, onPaymentSubmitted, onBackToRegister }) => {
   const [session, setSession] = useState(checkoutSession || null);
   const [loadingSession, setLoadingSession] = useState(false);
   const [sessionError, setSessionError] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('UPI_QR');
-  const [utrNumber, setUtrNumber] = useState('');
-  const [utrError, setUtrError] = useState('');
-  const [receiptFile, setReceiptFile] = useState(null);
-  const [receiptPreview, setReceiptPreview] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [copiedUpi, setCopiedUpi] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
+  const [openingGateway, setOpeningGateway] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
 
-  const utrInputRef = useRef(null);
   const headingRef = useRef(null);
+  const autoLaunchedOrderRef = useRef(null);
+  const completedRef = useRef(false);
+  const failedDuringModalRef = useRef(false);
+  const razorpayInstanceRef = useRef(null);
 
   useEffect(() => {
     setSession(checkoutSession || null);
+    setPaymentError(checkoutSession?.lastFailure?.message || '');
+    completedRef.current = false;
+    failedDuringModalRef.current = false;
     if (headingRef.current) {
       headingRef.current.focus();
     }
   }, [checkoutSession]);
 
-  // Recover checkout session from URL query params if reloaded after mobile UPI app switch
+  // Recover checkout session from URL query params (or unlock ID card if already settled via webhook)
   useEffect(() => {
     if (session) return;
     const params = new URLSearchParams(window.location.search);
@@ -100,8 +111,19 @@ const PaymentCheckout = ({ checkoutSession, onPaymentSubmitted, onBackToRegister
         const res = await api.get(`/payments/session/${encodeURIComponent(orderId)}`, {
           params: { sig }
         });
-        if (!cancelled && res.data?.success) {
+        if (cancelled) return;
+
+        if (res.data?.alreadyCompleted && res.data?.member) {
+          completedRef.current = true;
+          if (onPaymentSubmitted) onPaymentSubmitted(res.data.member);
+          return;
+        }
+
+        if (res.data?.success) {
           setSession(res.data);
+          if (res.data.lastFailure?.message) {
+            setPaymentError(res.data.lastFailure.message);
+          }
         }
       } catch (err) {
         if (!cancelled) {
@@ -118,7 +140,7 @@ const PaymentCheckout = ({ checkoutSession, onPaymentSubmitted, onBackToRegister
     return () => {
       cancelled = true;
     };
-  }, [session]);
+  }, [session, onPaymentSubmitted]);
 
   // Live countdown timer for session expiry
   useEffect(() => {
@@ -138,106 +160,155 @@ const PaymentCheckout = ({ checkoutSession, onPaymentSubmitted, onBackToRegister
     return `${String(mins).padStart(2, '0')}:${String(remSec).padStart(2, '0')}`;
   };
 
-  const handleCopyUpi = async () => {
-    try {
-      await navigator.clipboard.writeText(PAYMENT_CONFIG.upiId);
-      setCopiedUpi(true);
-      toast.success(`UPI ID copied: ${PAYMENT_CONFIG.upiId}`);
-      setTimeout(() => setCopiedUpi(false), 2500);
-    } catch {
-      toast.info(`Official UPI ID: ${PAYMENT_CONFIG.upiId}`);
-    }
-  };
+  const launchRazorpayCheckout = useCallback(async () => {
+    if (!session || openingGateway || verifying || completedRef.current) return;
 
-  const handleAppLaunch = (app) => {
-    setPaymentMethod(app.id);
-    const targetUrl = session?.appLinks?.[app.key] || session?.upiUri;
-    if (targetUrl) {
-      toast.info(
-        `Opening ${app.label} for fixed ₹${PAYMENT_CONFIG.feeAmount}.00 to ${PAYMENT_CONFIG.upiId}...`
+    if (!session.razorpayKeyId || !session.razorpayOrderId) {
+      setPaymentError(
+        'ಪಾವತಿ ಗೇಟ್‌ವೇ ಆರ್ಡರ್ ಸಿದ್ಧವಾಗಿಲ್ಲ — ದಯವಿಟ್ಟು ನೋಂದಣಿ ಫಾರ್ಮ್ ನಿಂದ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ / Payment gateway order unavailable. Please retry from the registration form.'
       );
-      window.location.href = targetUrl;
-    }
-  };
-
-  const handleReceiptSelect = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) {
-      setReceiptFile(null);
-      setReceiptPreview('');
       return;
     }
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      e.target.value = '';
-      toast.error('ದಯವಿಟ್ಟು JPEG, PNG ಅಥವಾ WebP ಚಿತ್ರವನ್ನು ಆಯ್ಕೆಮಾಡಿ / Please choose JPEG, PNG, or WebP.');
-      return;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      e.target.value = '';
-      toast.error('ರಸೀದಿ ಚಿತ್ರ 2MB ಗಿಂತ ಕಡಿಮೆ ಇರಬೇಕು / Screenshot must be under 2 MB.');
-      return;
-    }
-    setReceiptFile(file);
-    const reader = new FileReader();
-    reader.onloadend = () => setReceiptPreview(reader.result);
-    reader.readAsDataURL(file);
-  };
 
-  const handleConfirmPayment = async (e) => {
-    e.preventDefault();
-    if (!session) return;
+    setOpeningGateway(true);
+    setPaymentError('');
+    failedDuringModalRef.current = false;
 
-    const cleanUtr = utrNumber.trim().toUpperCase().replace(/\s+/g, '');
-    if (!/^[A-Z0-9]{10,24}$/.test(cleanUtr)) {
+    const loaded = await loadRazorpayCheckoutScript();
+    setOpeningGateway(false);
+
+    if (!loaded || typeof window.Razorpay !== 'function') {
       const msg =
-        'ದಯವಿಟ್ಟು ನಿಮ್ಮ 12-ಅಂಕಿಯ UPI UTR / ವಹಿವಾಟು ಸಂಖ್ಯೆಯನ್ನು ನಮೂದಿಸಿ / Please enter your valid 12-digit UPI UTR / Transaction Reference ID.';
-      setUtrError(msg);
-      utrInputRef.current?.focus();
+        'ಪಾವತಿ ವಿಂಡೋ ಲೋಡ್ ಆಗಲಿಲ್ಲ — ದಯವಿಟ್ಟು ಇಂಟರ್ನೆಟ್ ಸಂಪರ್ಕವನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ / Unable to load Razorpay payment window. Please check your internet connection and try again.';
+      setPaymentError(msg);
       toast.error(msg);
       return;
     }
 
-    try {
-      setSubmitting(true);
-      setUtrError('');
+    const applicant = session.applicantSummary || {};
+    const options = {
+      key: session.razorpayKeyId,
+      amount: session.amount || PAYMENT_CONFIG.feeAmount * 100,
+      currency: session.currency || 'INR',
+      name: 'AKTAPA Membership',
+      description: 'Official Digital ID Card Registration Fee (Fixed ₹200)',
+      image: `${window.location.origin}/assets/logo.jpeg`,
+      order_id: session.razorpayOrderId,
+      prefill: {
+        name: applicant.fullName || '',
+        contact: applicant.phone || '',
+        ...(applicant.email ? { email: applicant.email } : {})
+      },
+      notes: {
+        app: 'AKTAPA',
+        orderId: session.orderId,
+        registrationType: applicant.registrationType || 'normal'
+      },
+      theme: {
+        color: '#6b0d14'
+      },
+      modal: {
+        confirm_close: true,
+        ondismiss: () => {
+          if (!completedRef.current && !failedDuringModalRef.current) {
+            const msg =
+              'ಪಾವತಿ ಪೂರ್ಣಗೊಂಡಿಲ್ಲ — ಐಡಿ ಕಾರ್ಡ್ ರಚಿಸಲಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ / Payment was not completed. ID card was NOT generated. Please try again.';
+            setPaymentError(msg);
+            toast.error(msg);
+          }
+          failedDuringModalRef.current = false;
+        }
+      },
+      handler: async (response) => {
+        try {
+          setVerifying(true);
+          setPaymentError('');
 
-      const payload = new FormData();
-      payload.append('orderId', session.orderId);
-      payload.append('signature', session.signature);
-      payload.append('utrNumber', cleanUtr);
-      payload.append('paymentMethod', paymentMethod);
-      // Fixed Rs. 200 fee enforced on server; sent only for integrity check
-      payload.append('feeAmount', String(PAYMENT_CONFIG.feeAmount));
-      if (receiptFile) {
-        payload.append('paymentProof', receiptFile);
+          const verifyRes = await api.post('/payments/verify', {
+            orderId: session.orderId,
+            signature: session.signature,
+            razorpay_order_id: response.razorpay_order_id,
+            razorpay_payment_id: response.razorpay_payment_id,
+            razorpay_signature: response.razorpay_signature
+          });
+
+          if (verifyRes.data?.success && verifyRes.data?.member) {
+            completedRef.current = true;
+            if (onPaymentSubmitted) {
+              onPaymentSubmitted(verifyRes.data.member);
+            }
+          } else {
+            const errMsg =
+              verifyRes.data?.message ||
+              'ಪಾವತಿ ದೃಢೀಕರಣ ವಿಫಲವಾಗಿದೆ — ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ / Payment verification failed. ID card was NOT generated.';
+            setPaymentError(errMsg);
+            toast.error(errMsg);
+          }
+        } catch (err) {
+          const msg =
+            err.response?.data?.message ||
+            'ಪಾವತಿ ದೃಢೀಕರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ — ಐಡಿ ಕಾರ್ಡ್ ರಚಿಸಲಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ / Unable to verify payment. ID card was NOT generated. Please try again.';
+          setPaymentError(msg);
+          toast.error(msg);
+        } finally {
+          setVerifying(false);
+        }
       }
+    };
 
-      const res = await api.post('/payments/confirm', payload, {
-        headers: { 'Content-Type': 'multipart/form-data' }
+    try {
+      const rzp = new window.Razorpay(options);
+      razorpayInstanceRef.current = rzp;
+
+      rzp.on('payment.failed', async (failureResp) => {
+        failedDuringModalRef.current = true;
+        const errInfo = failureResp?.error || {};
+        try {
+          const failRes = await api.post('/payments/failure', {
+            orderId: session.orderId,
+            signature: session.signature,
+            error: {
+              code: errInfo.code,
+              reason: errInfo.reason,
+              description: errInfo.description,
+              step: errInfo.step,
+              source: errInfo.source
+            }
+          });
+          const msg =
+            failRes.data?.message ||
+            'ಪಾವತಿ ವಿಫಲವಾಗಿದೆ — ಐಡಿ ಕಾರ್ಡ್ ರಚಿಸಲಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ / Payment failed. ID card was NOT generated. Please try again.';
+          setPaymentError(msg);
+          toast.error(msg);
+        } catch {
+          const fallbackMsg = errInfo.description
+            ? `ಪಾವತಿ ವಿಫಲವಾಗಿದೆ (${errInfo.description}) — ಐಡಿ ಕಾರ್ಡ್ ರಚಿಸಲಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ / Payment failed (${errInfo.description}). ID card was NOT generated. Please try again.`
+            : 'ಪಾವತಿ ವಿಫಲವಾಗಿದೆ — ಐಡಿ ಕಾರ್ಡ್ ರಚಿಸಲಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ / Payment failed. ID card was NOT generated. Please try again.';
+          setPaymentError(fallbackMsg);
+          toast.error(fallbackMsg);
+        }
       });
 
-      if (res.data?.success && res.data?.member) {
-        toast.success(
-          '₹200 ಪಾವತಿ ವಿವರಗಳು ಯಶಸ್ವಿಯಾಗಿ ಸಲ್ಲಿಸಲ್ಪಟ್ಟಿವೆ! / ₹200 payment details submitted for verification!'
-        );
-        if (onPaymentSubmitted) {
-          onPaymentSubmitted(res.data.member);
-        }
-      } else {
-        toast.error(res.data?.message || 'Payment submission failed');
-      }
-    } catch (err) {
-      const data = err.response?.data;
-      const msg = data?.message || 'ಪಾವತಿ ದೃಢೀಕರಣದಲ್ಲಿ ದೋಷ / Unable to confirm payment.';
-      if (data?.field === 'utrNumber' || data?.code === 'DUPLICATE_UTR' || data?.code === 'INVALID_UTR') {
-        setUtrError(msg);
-        utrInputRef.current?.focus();
-      }
+      rzp.open();
+    } catch (openErr) {
+      const msg =
+        openErr?.message ||
+        'ಪಾವತಿ ವಿಂಡೋ ತೆರೆಯಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ / Failed to open payment window. Please try again.';
+      setPaymentError(msg);
       toast.error(msg);
-    } finally {
-      setSubmitting(false);
     }
-  };
+  }, [session, openingGateway, verifying, onPaymentSubmitted]);
+
+  // Immediately open Razorpay Checkout once after navigating from the Registration Form (unless returning to an error state)
+  useEffect(() => {
+    if (!session || session.lastFailure?.message || completedRef.current) return;
+    if (autoLaunchedOrderRef.current === session.razorpayOrderId) return;
+    autoLaunchedOrderRef.current = session.razorpayOrderId;
+    const timer = setTimeout(() => {
+      launchRazorpayCheckout();
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [session, launchRazorpayCheckout]);
 
   if (loadingSession) {
     return (
@@ -246,7 +317,7 @@ const PaymentCheckout = ({ checkoutSession, onPaymentSubmitted, onBackToRegister
         <p className="font-kannada font-bold text-maroon-900">
           ಸುರಕ್ಷಿತ ₹200 ಪಾವತಿ ಪುಟವನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...
         </p>
-        <p className="text-xs text-slate-600 mt-1">Loading secure Association payment checkout...</p>
+        <p className="text-xs text-slate-600 mt-1">Loading secure Razorpay ₹200 payment checkout...</p>
       </section>
     );
   }
@@ -275,11 +346,12 @@ const PaymentCheckout = ({ checkoutSession, onPaymentSubmitted, onBackToRegister
 
   const applicant = session.applicantSummary || {};
   const isMainLeader = applicant.registrationType === 'main_leader';
+  const isTestMode = String(session.razorpayKeyId || '').startsWith('rzp_test_');
 
   return (
     <section className="mt-6 mb-12 px-2 sm:px-4">
       <div
-        className="mx-auto w-full max-w-3xl rounded-[20px] p-[10px] sm:p-[13px] shadow-2xl relative overflow-hidden"
+        className="mx-auto w-full max-w-2xl rounded-[20px] p-[10px] sm:p-[13px] shadow-2xl relative overflow-hidden"
         style={sindoorMandalaFrameStyle}
       >
         <TopDeepamRow count={8} />
@@ -322,14 +394,14 @@ const PaymentCheckout = ({ checkoutSession, onPaymentSubmitted, onBackToRegister
                 tabIndex={-1}
                 className="font-kannada text-xl sm:text-2xl font-bold text-maroon-900 outline-none"
               >
-                ಸಂಘದ ಅಧಿಕೃತ ಆನ್‌ಲೈನ್ ಪಾವತಿ / Association Official Payment
+                ಸಂಘದ ಅಧಿಕೃತ ಆನ್‌ಲೈನ್ ಪಾವತಿ / Association Online Payment
               </h2>
               <p className="text-xs sm:text-sm font-semibold text-slate-700 mt-0.5">
-                Same Fixed Membership Fee for All Members & Main Office Bearers
+                Instant ID Card Generated Automatically Only After Successful ₹200 Payment
               </p>
             </div>
 
-            {/* Applicant & Fixed Fee Lock Strip */}
+            {/* Applicant & Strictly Locked Fee Strip */}
             <div className="bg-white/95 rounded-xl border-2 border-gold-500 p-3.5 sm:p-4 shadow-md mb-5 flex flex-col sm:flex-row items-center justify-between gap-3">
               <div className="flex items-center gap-3 w-full sm:w-auto">
                 {applicant.photoUrl && (
@@ -345,11 +417,11 @@ const PaymentCheckout = ({ checkoutSession, onPaymentSubmitted, onBackToRegister
                       {applicant.fullName}
                     </span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-maroon-900 border border-gold-400">
-                      {isMainLeader ? 'Main People / Executive' : 'Normal Member'}
+                      {isMainLeader ? 'Main People / Executive' : 'Member'}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-600 font-medium mt-0.5">
-                    {applicant.designation} · {applicant.district} · +91 {applicant.phone}
+                    {applicant.district} · +91 {applicant.phone}
                   </p>
                   <p className="text-[10px] font-mono text-slate-500">
                     Order: {session.orderId} · Aadhar: XXXX-XXXX-{applicant.aadharLast4}
@@ -357,7 +429,6 @@ const PaymentCheckout = ({ checkoutSession, onPaymentSubmitted, onBackToRegister
                 </div>
               </div>
 
-              {/* Strictly Fixed Rs. 200 Amount Lock */}
               <div className="w-full sm:w-auto shrink-0 rounded-xl bg-gradient-to-br from-[#6b0d14] to-[#4a0408] text-white px-4 py-2.5 border border-gold-400 text-center shadow-sm">
                 <div className="flex items-center justify-center gap-1 text-[10px] font-bold text-amber-200 uppercase tracking-wider">
                   <Lock className="w-3 h-3 text-gold-400" />
@@ -373,207 +444,113 @@ const PaymentCheckout = ({ checkoutSession, onPaymentSubmitted, onBackToRegister
               </div>
             </div>
 
-            {/* 2-Column Scanner & Direct UPI / NetBanking Apps */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
-              {/* Left: Association Fixed Rs. 200 Scanner */}
-              <div className="bg-white rounded-2xl border-2 border-gold-500 p-4 sm:p-5 text-center shadow-lg">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-maroon-900 text-amber-200 text-[11px] font-bold mb-2.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-gold-400" />
-                  <span>Scan & Pay Fixed ₹200.00</span>
-                </div>
-
-                {/* Live Fixed-200 Karnataka Bank UPI QR encoded straight from AKTAPASAMITHI@kbl params */}
-                <div className="mx-auto w-[224px] p-3 rounded-xl border-2 border-gold-500 bg-white shadow-inner flex flex-col items-center">
-                  <QRCodeCanvas
-                    value={session.upiUri}
-                    size={196}
-                    level="H"
-                    bgColor="#FFFFFF"
-                    fgColor="#111827"
-                    imageSettings={{
-                      src: '/assets/logo.jpeg',
-                      height: 36,
-                      width: 36,
-                      excavate: true
-                    }}
-                  />
-                  <span className="mt-2 px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-400 text-emerald-900 text-[11px] font-extrabold font-mono">
-                    LOCKED AMOUNT: ₹200.00 ONLY
-                  </span>
-                </div>
-
-                {/* UPI ID Copy Box + Official Scanner Thumbnail Verification */}
-                <div className="mt-3 p-2.5 rounded-xl bg-sand-100 border border-gold-300 flex items-center justify-between gap-2 text-left">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <img
-                      src={PAYMENT_CONFIG.scannerImage}
-                      alt="Official Association KBL Scanner"
-                      className="w-10 h-10 rounded border border-gold-400 object-contain bg-white shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <span className="block text-[10px] font-bold text-slate-500 uppercase">
-                        Official Association UPI ID
-                      </span>
-                      <span className="block font-mono font-bold text-xs text-maroon-950 truncate">
-                        {PAYMENT_CONFIG.upiId}
-                      </span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleCopyUpi}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-amber-50 border border-gold-400 text-[11px] font-bold text-maroon-900 shrink-0 cursor-pointer"
-                  >
-                    {copiedUpi ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedUpi ? 'Copied' : 'Copy'}</span>
-                  </button>
-                </div>
-
-                <p className="text-[11px] text-slate-600 mt-2.5 leading-relaxed font-kannada">
-                  Google Pay, PhonePe, Paytm, BHIM ಅಥವಾ ಯಾವುದೇ ಬ್ಯಾಂಕ್ ಆಪ್‌ನಿಂದ ಸ್ಕ್ಯಾನ್ ಮಾಡಿದಾಗ ₹200 ಮೊತ್ತ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಲಾಕ್ ಆಗಿ ಕಾಣಿಸುತ್ತದೆ.
-                </p>
-              </div>
-
-              {/* Right: Direct Payment App Launchers + Strict UTR Proof Verification */}
-              <div className="space-y-4">
-                <div className="bg-white/95 rounded-2xl border border-gold-400 p-4 shadow-md">
-                  <h3 className="text-sm font-bold text-maroon-950 flex items-center gap-1.5 mb-2">
-                    <Smartphone className="w-4 h-4 text-maroon-800" />
-                    <span>Pay ₹200 Directly via Banking / UPI Apps</span>
-                  </h3>
-                  <p className="text-[11px] text-slate-600 mb-3">
-                    Tap any app on mobile to open directly with fixed ₹200 to {PAYMENT_CONFIG.upiId} (on PC, scan the QR on the left):
-                  </p>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    {PAYMENT_APPS.map((app) => (
-                      <button
-                        key={app.id}
-                        type="button"
-                        onClick={() => handleAppLaunch(app)}
-                        className={`text-left px-3 py-2.5 rounded-xl border font-bold text-xs shadow-xs transition cursor-pointer ${app.accent} ${
-                          paymentMethod === app.id ? 'ring-2 ring-maroon-800' : ''
-                        }`}
-                      >
-                        <span className="block leading-tight">{app.label}</span>
-                        <span className="block text-[10px] font-medium opacity-80 mt-0.5 leading-tight">
-                          {app.subtitle}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Strict UTR Verification Form */}
-                <form
-                  noValidate
-                  onSubmit={handleConfirmPayment}
-                  className="bg-white rounded-2xl border-2 border-maroon-800/30 p-4 shadow-md space-y-3"
+            {/* Clean Single Card Payment Box */}
+            <div className="bg-white rounded-2xl border-2 border-gold-500 p-5 sm:p-6 shadow-lg space-y-4">
+              {paymentError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border-2 border-red-400 bg-red-50 p-3.5 text-left flex items-start gap-2.5"
                 >
-                  <div className="flex items-center gap-2 border-b border-gold-200 pb-2">
-                    <Landmark className="w-4 h-4 text-maroon-800 shrink-0" />
-                    <div>
-                      <h3 className="text-xs sm:text-sm font-bold text-maroon-950">
-                        ಪಾವತಿ ದೃಢೀಕರಣ / Confirm Payment Reference
-                      </h3>
-                      <p className="text-[10px] text-slate-600">
-                        Enter your unique 12-digit UPI UTR / Reference ID after paying ₹200
+                  <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                  <div className="text-xs text-red-900 space-y-1">
+                    <p className="font-bold text-red-800">
+                      ಪಾವತಿ ಪೂರ್ಣಗೊಂಡಿಲ್ಲ — ಡಿಜಿಟಲ್ ಐಡಿ ಕಾರ್ಡ್ ರಚಿಸಲಾಗಿಲ್ಲ / Payment Incomplete — ID Card Not Generated
+                    </p>
+                    <p className="leading-relaxed">{paymentError}</p>
+                  </div>
+                </div>
+              )}
+
+              {isTestMode && (
+                <div className="rounded-xl border border-amber-400 bg-amber-50 p-3 text-left text-[11px] text-amber-950 leading-relaxed">
+                  <strong>Test Mode Active:</strong> Do not scan with real Google Pay / Paytm / PhonePe yet (Test QR uses a virtual test UPI ID). Inside the payment window, click <strong>UPI / Show UPI ID</strong> and enter <code className="font-mono font-bold bg-white px-1 rounded border border-amber-300">success@razorpay</code> (Success) or <code className="font-mono font-bold bg-white px-1 rounded border border-amber-300">failure@razorpay</code> (Failure). Real phone scanning works once Live Keys are enabled.
+                </div>
+              )}
+
+              <div className="text-center space-y-2">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-400 text-emerald-900 text-xs font-bold">
+                  <ShieldCheck className="w-4 h-4 text-emerald-700" />
+                  <span>Official Verified Checkout · Razorpay Secured</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left pt-1">
+                  <div className="rounded-xl border border-gold-300 bg-sand-50 p-3 flex items-start gap-2.5">
+                    <Smartphone className="w-5 h-5 text-maroon-800 shrink-0 mt-0.5" />
+                    <div className="text-[11px]">
+                      <p className="font-bold text-maroon-950">On Mobile Phone</p>
+                      <p className="text-slate-600">
+                        Opens <strong>Google Pay, Paytm, PhonePe, BHIM</strong> or any Indian UPI app directly for fixed <strong>₹200</strong>.
                       </p>
                     </div>
                   </div>
-
-                  <div className="grid gap-1">
-                    <label htmlFor="utrNumber" className="text-xs font-bold text-maroon-900">
-                      12-ಅಂಕಿಯ UPI UTR / Ref ಸಂಖ್ಯೆ / 12-Digit UTR Number *
-                    </label>
-                    <input
-                      ref={utrInputRef}
-                      type="text"
-                      id="utrNumber"
-                      name="utrNumber"
-                      value={utrNumber}
-                      onChange={(e) => {
-                        const clean = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 24);
-                        setUtrNumber(clean);
-                        if (utrError) setUtrError('');
-                      }}
-                      required
-                      minLength={10}
-                      maxLength={24}
-                      inputMode="text"
-                      autoCorrect="off"
-                      autoCapitalize="characters"
-                      spellCheck={false}
-                      aria-invalid={utrError ? 'true' : 'false'}
-                      aria-describedby={utrError ? 'utr-error' : 'utr-help'}
-                      placeholder="e.g. 412345678901"
-                      className={`flex h-11 w-full rounded-lg border ${
-                        utrError ? 'border-red-500 ring-1 ring-red-500' : 'border-slate-300'
-                      } px-3 font-mono text-sm font-bold tracking-wider focus:border-gold-500 focus:outline-none focus:ring-1 focus:ring-gold-500`}
-                    />
-                    <span id="utr-help" className="text-[10px] text-slate-500">
-                      Shown in GPay (&quot;UPI transaction ID&quot;), PhonePe (&quot;UTR&quot;), Paytm (&quot;UPI Ref No&quot;). One UTR works once only.
-                    </span>
-                    {utrError && (
-                      <span id="utr-error" role="alert" className="text-xs font-semibold text-red-600">
-                        {utrError}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Optional Receipt Screenshot */}
-                  <div className="grid gap-1">
-                    <label htmlFor="paymentProof" className="text-xs font-bold text-slate-700 flex items-center gap-1">
-                      <Upload className="w-3.5 h-3.5 text-maroon-700" />
-                      <span>ಪಾವತಿ ರಸೀದಿ ಚಿತ್ರ / Payment Screenshot (Optional, Max 2 MB)</span>
-                    </label>
-                    <div className="flex items-center gap-2.5">
-                      <input
-                        type="file"
-                        id="paymentProof"
-                        name="paymentProof"
-                        accept="image/jpeg,image/png,image/webp"
-                        onChange={handleReceiptSelect}
-                        className="flex h-10 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs file:border-0 file:bg-gold-500 file:text-maroon-950 file:font-bold file:text-xs file:rounded file:px-2 file:py-1 file:cursor-pointer"
-                      />
-                      {receiptPreview && (
-                        <img
-                          src={receiptPreview}
-                          alt="Payment Screenshot Preview"
-                          className="w-10 h-10 rounded-lg object-cover border border-gold-500 shrink-0"
-                        />
-                      )}
+                  <div className="rounded-xl border border-gold-300 bg-sand-50 p-3 flex items-start gap-2.5">
+                    <QrCode className="w-5 h-5 text-maroon-800 shrink-0 mt-0.5" />
+                    <div className="text-[11px]">
+                      <p className="font-bold text-maroon-950">On Laptop / Tablet</p>
+                      <p className="text-slate-600">
+                        Shows the live fixed <strong>₹200.00 UPI QR Scanner</strong> right on screen to scan with any phone app.
+                      </p>
                     </div>
                   </div>
+                </div>
 
-                  <button
-                    type="submit"
-                    disabled={submitting || secondsLeft === 0}
-                    className="w-full flex items-center justify-center gap-2 bg-[#6b0d14] hover:bg-[#52080e] text-white font-bold py-3 px-5 rounded-xl shadow-temple transition cursor-pointer disabled:opacity-70 text-xs sm:text-sm"
-                  >
-                    {submitting ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin text-gold-300" />
-                        <span>ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ... / Submitting ₹200 Payment...</span>
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle2 className="w-4 h-4 text-gold-400" />
-                        <span>₹200 ಪಾವತಿ ದೃಢೀಕರಿಸಿ / Submit ₹200 Payment & Continue</span>
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onBackToRegister}
-                    className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-maroon-900 py-1.5 cursor-pointer"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Edit Registration Details</span>
-                  </button>
-                </form>
+                <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+                  {POPULAR_INDIAN_APPS.map((label) => (
+                    <span
+                      key={label}
+                      className="px-2.5 py-1 rounded-full bg-amber-50 border border-gold-300 text-[10px] font-bold text-maroon-900"
+                    >
+                      {label}
+                    </span>
+                  ))}
+                </div>
               </div>
+
+              {verifying ? (
+                <div className="rounded-xl bg-amber-50 border border-gold-400 p-4 text-center">
+                  <Loader2 className="w-7 h-7 animate-spin text-maroon-800 mx-auto mb-2" />
+                  <p className="font-kannada font-bold text-sm text-maroon-950">
+                    ₹200 ಪಾವತಿ ಮತ್ತು ಡಿಜಿಟಲ್ ಐಡಿ ಕಾರ್ಡ್ ದೃಢೀಕರಿಸಲಾಗುತ್ತಿದೆ...
+                  </p>
+                  <p className="text-xs text-slate-600">
+                    Verifying bank confirmation and generating your Digital ID Card...
+                  </p>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={launchRazorpayCheckout}
+                  disabled={openingGateway || secondsLeft === 0}
+                  className="w-full flex items-center justify-center gap-2 bg-[#6b0d14] hover:bg-[#52080e] active:scale-[0.99] text-white font-bold py-3.5 px-6 rounded-xl shadow-temple transition cursor-pointer disabled:opacity-70 text-sm sm:text-base"
+                >
+                  {openingGateway ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin text-gold-300" />
+                      <span>ಪಾವತಿ ವಿಂಡೋ ತೆರೆಯಲಾಗುತ್ತಿದೆ... / Opening Payment Apps &amp; QR...</span>
+                    </>
+                  ) : paymentError ? (
+                    <>
+                      <RotateCcw className="w-5 h-5 text-gold-300" />
+                      <span>ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ · ₹200 ಪಾವತಿಸಿ / Please Try Again — Pay ₹200.00</span>
+                    </>
+                  ) : (
+                    <>
+                      <CreditCard className="w-5 h-5 text-gold-300" />
+                      <span>₹200.00 ಪಾವತಿಸಿ / Pay ₹200.00 (GPay · Paytm · PhonePe · QR)</span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={onBackToRegister}
+                disabled={verifying}
+                className="w-full flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-maroon-900 py-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>ನೋಂದಣಿ ವಿವರಗಳನ್ನು ಬದಲಿಸಿ / Edit Registration Details</span>
+              </button>
             </div>
           </div>
         </div>

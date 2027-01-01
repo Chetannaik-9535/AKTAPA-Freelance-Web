@@ -1,6 +1,7 @@
 import React from 'react';
 import { Award, Crown, Sparkles } from 'lucide-react';
 import { PRIMARY_LEADERS, CAROUSEL_OFFICE_BEARERS } from '../constants/dignitaries';
+import { ORG_DETAILS } from '../constants/translations';
 
 const LeadershipCarousel = () => {
   // Double list for completely seamless non-stop infinite loop
@@ -70,11 +71,11 @@ const LeadershipCarousel = () => {
           className="text-xs sm:text-sm md:text-base font-bold font-kannada max-w-2xl mx-auto drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] bg-black/50 backdrop-blur-xs py-1.5 px-4 rounded-full border border-white/20 inline-block"
           style={{ color: '#ffffff' }}
         >
-          ಅಖಿಲ ಕರ್ನಾಟಕ ತ್ರಿಮತಸ್ಥ ಅರ್ಚಕರ ಮತ್ತು ಪುರೋಹಿತರ ಕ್ಷೇಮಾಭಿವೃದ್ಧಿ ಸಮಿತಿಯ ಗೌರವಾನ್ವಿತ ನಾಯಕತ್ವ
+          {ORG_DETAILS.nameKn} - ಗೌರವಾನ್ವಿತ ನಾಯಕತ್ವ
         </p>
       </div>
 
-      {/* 1. FIXED TOP 5 LEADERS: Adjustable 5-column row layout */}
+      {/* 1. FIXED TOP 5 LEADERS: Balanced 5-column row layout */}
       <div className="mx-auto max-w-6xl mb-8">
         <div className="text-center mb-3">
           <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-maroon-900/90 text-amber-200 border border-gold-400/60 text-[11px] font-bold shadow-sm font-kannada">
@@ -90,19 +91,27 @@ const LeadershipCarousel = () => {
               className="group w-full max-w-[260px] sm:max-w-[240px] lg:max-w-none h-full bg-white rounded-2xl border-[2.5px] border-gold-500 shadow-temple overflow-hidden transition-all duration-300 hover:shadow-2xl hover:-translate-y-1 flex flex-col"
             >
               {/* Photo Frame - Adjustable Proportional Height */}
-              <div className="relative aspect-[4/3.6] w-full overflow-hidden bg-stone-100 border-b-2 border-gold-500/70">
+              <div
+                className={`relative aspect-[4/3.6] w-full overflow-hidden ${
+                  person.photoFit === 'contain' ? 'bg-white' : 'bg-stone-100'
+                } border-b-2 border-gold-500/70`}
+              >
                 <img
                   src={person.photo}
                   alt={person.nameKn}
-                  className={`w-full h-full object-cover ${person.photoPosition || 'object-top'} transition-transform duration-500 group-hover:scale-105`}
+                  className={`w-full h-full ${
+                    person.photoFit === 'contain'
+                      ? 'object-contain object-center'
+                      : `object-cover ${person.photoPosition || 'object-top'}`
+                  } transition-transform duration-500 group-hover:scale-105`}
                   loading="eager"
                 />
                 
                 {/* Gradient vignette */}
-                <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/70 to-transparent pointer-events-none"></div>
+                <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/70 to-transparent pointer-events-none z-[2]"></div>
 
                 {/* Badge top right */}
-                <div className="absolute top-1.5 right-1.5 max-w-[85%]">
+                <div className="absolute top-1.5 right-1.5 max-w-[85%] z-[3]">
                   <span className="inline-flex items-center gap-1 rounded-full bg-maroon-950/90 backdrop-blur-xs border border-gold-400 px-1.5 py-0.5 text-[6.8px] xl:text-[7.5px] font-bold text-amber-200 shadow-sm max-w-full">
                     <Award className="w-2.5 h-2.5 text-gold-400 shrink-0" />
                     <span className="truncate">{person.badge}</span>
@@ -156,15 +165,15 @@ const LeadershipCarousel = () => {
 
         {/* Continuous Non-Stop Slow Motion Track */}
         <div className="overflow-hidden py-2 mask-gradient relative">
-          <div className="animate-continuous-slow">
+          <div className="animate-continuous-slow items-stretch">
             {displayItems.map((person, idx) => (
               <div 
                 key={`${person.id}-${idx}`} 
-                className="w-[210px] sm:w-[225px] flex-shrink-0 px-2"
+                className="w-[215px] sm:w-[230px] flex-shrink-0 px-2 flex"
               >
-                <div className="w-full bg-white rounded-xl border-2 border-gold-500 shadow-lg overflow-hidden group transition-all duration-300 hover:shadow-xl hover:-translate-y-0.5">
+                <div className="w-full h-full bg-white rounded-xl border-2 border-gold-500 shadow-lg overflow-hidden group transition-all duration-300 hover:shadow-xl hover:-translate-y-0.5 flex flex-col">
                   {/* Photo Frame - Compact Height */}
-                  <div className="relative aspect-[4/3.8] w-full overflow-hidden bg-stone-100 border-b border-gold-500/70">
+                  <div className="relative aspect-[4/3.8] w-full overflow-hidden bg-stone-100 border-b border-gold-500/70 shrink-0">
                     <img
                       src={person.photo}
                       alt={person.nameKn}
@@ -176,31 +185,31 @@ const LeadershipCarousel = () => {
                     <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/70 to-transparent pointer-events-none"></div>
 
                     {/* Badge top right */}
-                    <div className="absolute top-1.5 right-1.5">
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-maroon-950/90 backdrop-blur-xs border border-gold-400/80 px-1.5 py-0.5 text-[8px] font-bold text-amber-200 shadow-sm">
-                        <Award className="w-2.5 h-2.5 text-gold-400" />
-                        <span className="truncate max-w-[80px]">{person.badge}</span>
+                    <div className="absolute top-1.5 right-1.5 max-w-[88%]">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-maroon-950/90 backdrop-blur-xs border border-gold-400/80 px-2 py-0.5 text-[7.5px] font-bold text-amber-200 shadow-sm max-w-full">
+                        <Award className="w-2.5 h-2.5 text-gold-400 shrink-0" />
+                        <span className="truncate">{person.badge}</span>
                       </span>
                     </div>
                   </div>
 
-                  {/* Caption Bar - Short/Compact */}
-                  <div className="bg-gradient-to-b from-[#6b0d14] via-[#52080e] to-[#3b0408] px-2 py-2 text-center text-white">
-                    <p className="font-kannada text-xs sm:text-sm font-black text-amber-200 leading-tight drop-shadow-xs truncate">
+                  {/* Caption Bar - Flexible uniform height, full name & designation visible without clipping */}
+                  <div className="flex-1 flex flex-col justify-center bg-gradient-to-b from-[#6b0d14] via-[#52080e] to-[#3b0408] px-2 py-2 text-center text-white">
+                    <p className="font-kannada text-[11.5px] sm:text-xs font-black text-amber-200 leading-snug drop-shadow-xs">
                       {person.nameKn}
                     </p>
-                    <p className="text-[9.5px] font-extrabold text-amber-300 tracking-wide uppercase mt-0.5 truncate">
+                    <p className="text-[8.5px] sm:text-[9px] font-extrabold text-amber-300 tracking-wide uppercase mt-0.5 leading-tight">
                       {person.nameEn}
                     </p>
 
                     {/* Gold Rule */}
                     <div className="w-12 h-0.5 bg-gradient-to-r from-transparent via-gold-400 to-transparent mx-auto my-1 opacity-80"></div>
 
-                    <div className="inline-block bg-black/40 border border-gold-500/50 rounded-full px-2 py-0.5 max-w-full">
-                      <p className="font-kannada text-[10px] font-bold text-white leading-tight truncate">
+                    <div className="inline-block mx-auto bg-black/40 border border-gold-500/50 rounded-xl px-2 py-1 w-full">
+                      <p className="font-kannada text-[9.5px] font-bold text-white leading-tight">
                         {person.titleKn}
                       </p>
-                      <p className="text-[8.5px] text-amber-200/95 font-medium leading-tight truncate">
+                      <p className="text-[8px] text-amber-200/95 font-medium leading-tight mt-0.5">
                         {person.titleEn}
                       </p>
                     </div>

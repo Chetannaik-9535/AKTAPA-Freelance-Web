@@ -64,7 +64,7 @@ const VerificationView = ({ initialId = '' }) => {
         <h2 className="font-kannada text-xl sm:text-2xl font-bold text-maroon-900 leading-tight">
           {ORG_DETAILS.nameKn}
         </h2>
-        <p className="text-xs sm:text-sm font-bold text-gold-700 tracking-wider uppercase mt-1">
+        <p className="text-xs sm:text-sm font-bold text-gold-700 tracking-wider mt-1">
           {ORG_DETAILS.nameEn}
         </p>
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sand-200 text-maroon-900 text-xs font-semibold mt-3 border border-gold-300">

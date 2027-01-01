@@ -57,6 +57,27 @@ class PendingCheckoutStore {
     return this.sessions.get(orderId) || null;
   }
 
+  getByRazorpayOrderId(razorpayOrderId) {
+    if (!razorpayOrderId) return null;
+    for (const s of this.sessions.values()) {
+      if (s?.razorpayOrderId === razorpayOrderId) return s;
+    }
+    return null;
+  }
+
+  updateSession(orderId, patch = {}) {
+    const existing = this.sessions.get(orderId);
+    if (!existing) return null;
+    const updated = {
+      ...existing,
+      ...patch,
+      updatedAt: Date.now()
+    };
+    this.sessions.set(orderId, updated);
+    this.saveToFile();
+    return updated;
+  }
+
   markCompleted(orderId, extra = {}) {
     const existing = this.sessions.get(orderId);
     if (!existing) return null;

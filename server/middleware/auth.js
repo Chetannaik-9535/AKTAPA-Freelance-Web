@@ -11,7 +11,18 @@ export const verifyAdminToken = (req, res, next) => {
     }
 
     const token = authHeader.split(' ')[1];
-    const secret = process.env.JWT_SECRET || 'aktapa_secure_jwt_secret_2026_karnataka_archaka_purohit';
+    const secret =
+      process.env.JWT_SECRET ||
+      (process.env.NODE_ENV === 'production'
+        ? ''
+        : 'aktapa_secure_jwt_secret_2026_karnataka_archaka_purohit');
+
+    if (!secret) {
+      return res.status(503).json({
+        success: false,
+        message: 'ಸರ್ವರ್ JWT ಸುರಕ್ಷತಾ ಕೀ ಕಾನ್ಫಿಗರ್ ಆಗಿಲ್ಲ / Server JWT secret is not configured.'
+      });
+    }
 
     const decoded = jwt.verify(token, secret);
     req.admin = decoded;

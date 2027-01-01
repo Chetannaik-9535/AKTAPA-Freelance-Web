@@ -1,8 +1,9 @@
 import crypto from 'crypto';
+import Razorpay from 'razorpay';
 
-// Single server-authoritative fee & official Karnataka Bank UPI details
-// Decoded directly from the official AKTAPA Association scanner (AKTAPASAMITHI@kbl)
+// Single server-authoritative fee & official Karnataka Bank / Razorpay config
 export const MEMBERSHIP_FEE_INR = 200;
+export const MEMBERSHIP_FEE_PAISE = MEMBERSHIP_FEE_INR * 100; // Strictly 20000 paise (Rs. 200.00)
 export const MEMBERSHIP_FEE_FORMATTED = '200.00';
 export const ASSOCIATION_UPI = {
   ver: '01',
@@ -15,6 +16,83 @@ export const ASSOCIATION_UPI = {
 };
 
 export const CHECKOUT_TTL_MS = 45 * 60 * 1000; // 45 minutes
+
+export const getRazorpayCredentials = () => ({
+  keyId: (process.env.RAZORPAY_KEY_ID || '').trim(),
+  keySecret: (process.env.RAZORPAY_KEY_SECRET || '').trim(),
+  webhookSecret: (process.env.RAZORPAY_WEBHOOK_SECRET || '').trim()
+});
+
+export const getRazorpayClient = () => {
+  const { keyId, keySecret } = getRazorpayCredentials();
+  if (!keyId || !keySecret) {
+    return null;
+  }
+  return new Razorpay({
+    key_id: keyId,
+    key_secret: keySecret
+  });
+};
+
+/**
+ * Verifies Razorpay Checkout response HMAC-SHA256 signature in constant time.
+ */
+export const verifyRazorpayPaymentSignature = ({
+  razorpayOrderId,
+  razorpayPaymentId,
+  razorpaySignature
+}) => {
+  const { keySecret } = getRazorpayCredentials();
+  if (!keySecret || !razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+    return false;
+  }
+  const expected = crypto
+    .createHmac('sha256', keySecret)
+    .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+    .digest('hex');
+
+  const actualBuf = Buffer.from(String(razorpaySignature).trim(), 'utf8');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  if (actualBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(actualBuf, expectedBuf);
+};
+
+/**
+ * Verifies Razorpay webhook HMAC-SHA256 signature against raw JSON request bytes.
+ */
+export const verifyRazorpayWebhookSignature = (rawBodyBuffer, headerSignature) => {
+  const { webhookSecret } = getRazorpayCredentials();
+  if (!webhookSecret || !rawBodyBuffer || !headerSignature) return false;
+  const expected = crypto
+    .createHmac('sha256', webhookSecret)
+    .update(rawBodyBuffer)
+    .digest('hex');
+
+  const actualBuf = Buffer.from(String(headerSignature).trim(), 'utf8');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  if (actualBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(actualBuf, expectedBuf);
+};
+
+/**
+ * Normalizes Razorpay / Bank failure reasons into clear user messages (no ID generated).
+ */
+export const mapRazorpayFailureMessage = (rawReason = '', rawDescription = '') => {
+  const combined = `${rawReason} ${rawDescription}`.toLowerCase();
+  if (combined.includes('insufficient') || combined.includes('balance') || combined.includes('funds')) {
+    return 'ಖಾತೆಯಲ್ಲಿ ಸಾಕಷ್ಟು ಹಣವಿಲ್ಲ (Insufficient Funds) — ಪಾವತಿ ವಿಫಲವಾಗಿದೆ. ಐಡಿ ಕಾರ್ಡ್ ರಚಿಸಲಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ / Insufficient funds in account. ID card was NOT generated. Please try again.';
+  }
+  if (combined.includes('pending') || combined.includes('timeout') || combined.includes('expired')) {
+    return 'ಪಾವತಿ ಬಾಕಿಯಿದೆ ಅಥವಾ ಸಮಯ ಮೀರಿದೆ (Payment Pending/Timed Out) — ಐಡಿ ಕಾರ್ಡ್ ರಚಿಸಲಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ / Payment pending or timed out. ID card was NOT generated. Please try again.';
+  }
+  if (combined.includes('declined') || combined.includes('rejected') || combined.includes('cancel')) {
+    return 'ಬ್ಯಾಂಕ್/ಯುಪಿಐ ಪಾವತಿಯನ್ನು ನಿರಾಕರಿಸಲಾಗಿದೆ (Payment Declined) — ಐಡಿ ಕಾರ್ಡ್ ರಚಿಸಲಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ / Payment was declined or cancelled. ID card was NOT generated. Please try again.';
+  }
+  if (rawDescription) {
+    return `ಪಾವತಿ ವಿಫಲವಾಗಿದೆ (${rawDescription}) — ಐಡಿ ಕಾರ್ಡ್ ರಚಿಸಲಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ / Payment failed (${rawDescription}). ID card was NOT generated. Please try again.`;
+  }
+  return 'ಪಾವತಿ ಪೂರ್ಣಗೊಂಡಿಲ್ಲ — ಐಡಿ ಕಾರ್ಡ್ ರಚಿಸಲಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ / Payment could not be completed. ID card was NOT generated. Please try again.';
+};
 
 const getSigningSecret = () =>
   process.env.PAYMENT_HMAC_SECRET ||

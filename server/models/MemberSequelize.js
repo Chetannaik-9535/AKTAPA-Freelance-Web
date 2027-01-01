@@ -2,7 +2,7 @@ import { DataTypes } from 'sequelize';
 
 /**
  * Sequelize Model Definition for MySQL Compatibility
- * All Karnataka Trimathastha Archakas and Purohits Welfare Association
+ * Akhila Karnataka Trimathastha Archakara and Purohitha Kshemabhivruddhi Samiti (Regd) (AKTAPA.)
  */
 export const defineMemberModel = (sequelize) => {
   return sequelize.define(
